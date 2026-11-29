@@ -55,9 +55,10 @@ button.link:hover:not(:disabled){color:var(--text)}
 button.link.danger{color:var(--err)}
 button.small{padding:4px 10px;font-size:12px;border-radius:8px}
 button.icbtn{padding:7px;width:36px;height:36px}
-input[type=text],input[type=number],select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--field);width:100%;outline:none;transition:border-color .15s,box-shadow .15s}
-input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accentSoft)}
-input[data-pattern]{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px}
+input[type=text],input[type=number],select,textarea{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--field);width:100%;outline:none;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus,input[type=number]:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accentSoft)}
+[data-pattern]{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px}
+textarea{display:block;resize:none;overflow:hidden;line-height:1.45;overflow-wrap:anywhere;min-height:38px}
 input::placeholder{color:var(--faint)}
 select{appearance:none;-webkit-appearance:none;padding-right:30px;cursor:pointer;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a93a5' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -273,20 +274,17 @@ input[type=range]{accent-color:var(--accent);width:110px}
             <option value="">keine Unterordner</option>
             <option value="*">eigenes Muster …</option>
           </select>
-          <input type="text" id="folderPattern" data-pattern="1" spellcheck="false">
+          <textarea id="folderPattern" data-pattern="1" rows="1" spellcheck="false"></textarea>
         </div>
       </section>
 
       <section class="card">
         <div class="cardHead"><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg></span><h2>Dateiname</h2><span class="sub">Platzhalter antippen</span></div>
-        <input type="text" id="namePattern" data-pattern="1" spellcheck="false">
+        <textarea id="namePattern" data-pattern="1" rows="1" spellcheck="false"></textarea>
         <div class="tokens" id="tokens"></div>
+        <div class="hint" style="margin-top:6px">{Datum} und {Zeit} sind der <b>Aufnahmezeitpunkt</b> aus den EXIF-Daten des Fotos.</div>
         <div class="lbl" style="margin-top:10px">Freitext für {Text}</div>
         <input type="text" id="freeText" placeholder="z. B. Kroatien">
-        <div class="fmt" style="margin-top:10px">
-          <div><div class="lbl">Datum</div><select id="dateFmt"><option value="iso">2026-11-29</option><option value="compact">20261129</option></select></div>
-          <div><div class="lbl">Uhrzeit</div><select id="timeFmt"><option value="dash">14-03-25</option><option value="compact">140325</option><option value="dot">14.03.25</option></select></div>
-        </div>
         <div class="counter">Zähler ab <input type="number" id="counterStart" min="0" value="1"> mit <input type="number" id="counterDigits" min="1" max="8" value="4"> Stellen</div>
       </section>
 
@@ -354,7 +352,7 @@ input[type=range]{accent-color:var(--accent);width:110px}
 
 <script>
 'use strict';
-const VERSION = '0.9.1';
+const VERSION = '0.9.2';
 
 /* =====================================================================
    KERN: Dateien lesen, EXIF, Vorschaubilder, Namen (ohne Oberfläche)
@@ -792,17 +790,20 @@ const info = (t, h) => dialog(t, h, [{ label:'OK', value:true, cls:'primary' }])
 /* ---------- Einstellungen ---------- */
 function readUI(){
   S.namePattern = $('namePattern').value; S.folderPattern = $('folderPattern').value; S.text = $('freeText').value;
-  S.dateFmt = $('dateFmt').value; S.timeFmt = $('timeFmt').value;
+  S.dateFmt = 'iso'; S.timeFmt = 'dash';   // festes Format: 2026-11-28 / 10-15-30
   S.counterStart = Math.max(0, parseInt($('counterStart').value) || 0); S.counterDigits = Math.min(8, Math.max(1, parseInt($('counterDigits').value) || 1));
   S.pairSameName = $('optPair').checked; S.pairSelect = $('optPairSel').checked; S.lowerExt = $('optLower').checked; S.verify = $('optVerify').checked;
 }
 function writeUI(){
   $('namePattern').value = S.namePattern; $('folderPattern').value = S.folderPattern; $('freeText').value = S.text || '';
-  $('dateFmt').value = S.dateFmt; $('timeFmt').value = S.timeFmt; $('counterStart').value = S.counterStart; $('counterDigits').value = S.counterDigits;
+  S.dateFmt = 'iso'; S.timeFmt = 'dash'; $('counterStart').value = S.counterStart; $('counterDigits').value = S.counterDigits;
   $('optPair').checked = S.pairSameName; $('optPairSel').checked = S.pairSelect; $('optLower').checked = S.lowerExt; $('optVerify').checked = S.verify;
+  autosizeAll();
   const pre = [...$('folderPreset').options].find(o => o.value === S.folderPattern);
   $('folderPreset').value = pre ? pre.value : '*';
 }
+function autosize(el){ el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
+function autosizeAll(){ document.querySelectorAll('textarea[data-pattern]').forEach(autosize); }
 function settingsChanged(){ readUI(); LS.set('fdl-settings', S); updateExample(); }
 function updateExample(){
   const rep = items.find(i => i.dateSrc === 'exif' && i.kind !== 'video') || items[0] || { date: dateFromMs(Date.now()), base: 'P1010001', model: 'E-M1MarkII', make: 'OLYMPUS', ext: 'orf', origExt: 'ORF' };
@@ -1148,7 +1149,7 @@ function showHelp(){
   </ol>
   <h4>Platzhalter für Namen und Ordner</h4>
   <ul>
-   <li><b>{Datum}</b>, <b>{Zeit}</b> – Aufnahmedatum/-zeit (Format links wählbar); einzeln <b>{Jahr} {Monat} {Tag} {Std} {Min} {Sek} {Ms}</b></li>
+   <li><b>{Datum}</b>, <b>{Zeit}</b> – Aufnahmedatum und -uhrzeit aus den EXIF-Daten (z. B. 2026-11-28 und 10-15-30); einzeln <b>{Jahr} {Monat} {Tag} {Std} {Min} {Sek} {Ms}</b></li>
    <li><b>{Original}</b> – ursprünglicher Dateiname ohne Endung (z. B. P1010001)</li>
    <li><b>{Kamera}</b> – Kameramodell · <b>{Zähler}</b> – laufende Nummer in Aufnahme-Reihenfolge · <b>{Text}</b> – Freitext</li>
    <li>Alles andere im Feld wird wörtlich übernommen. „/“ im Unterordner-Muster legt weitere Ebenen an.</li>
@@ -1187,12 +1188,17 @@ function bind(){
     b.onmousedown = e => e.preventDefault();
     b.onclick = () => { const el = lastPat, s = el.selectionStart ?? el.value.length, e2 = el.selectionEnd ?? s, ins = '{' + t + '}';
       el.value = el.value.slice(0, s) + ins + el.value.slice(e2); el.focus(); el.setSelectionRange(s + ins.length, s + ins.length);
-      if (el.id === 'folderPattern') $('folderPreset').value = '*'; settingsChanged(); };
+      if (el.id === 'folderPattern') $('folderPreset').value = '*'; autosize(el); settingsChanged(); };
     tok.appendChild(b); });
+  document.querySelectorAll('textarea[data-pattern]').forEach(el => {
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });   // Dateinamen ohne Zeilenumbruch
+    el.addEventListener('input', () => { if (/[\r\n]/.test(el.value)){ const p = el.selectionStart; el.value = el.value.replace(/[\r\n]+/g, ''); el.setSelectionRange(p - 1, p - 1); } autosize(el); });
+  });
+  window.addEventListener('resize', autosizeAll);
   ['namePattern','folderPattern','freeText','counterStart','counterDigits'].forEach(id => $(id).addEventListener('input', () => { if (id === 'folderPattern') writePreset(); settingsChanged(); }));
-  ['dateFmt','timeFmt','optPair','optPairSel','optLower','optVerify'].forEach(id => $(id).addEventListener('change', settingsChanged));
+  ['optPair','optPairSel','optLower','optVerify'].forEach(id => $(id).addEventListener('change', settingsChanged));
   function writePreset(){ const pre = [...$('folderPreset').options].find(o => o.value === $('folderPattern').value); $('folderPreset').value = pre ? pre.value : '*'; }
-  $('folderPreset').onchange = () => { const v = $('folderPreset').value; if (v !== '*'){ $('folderPattern').value = v; } else $('folderPattern').focus(); settingsChanged(); };
+  $('folderPreset').onchange = () => { const v = $('folderPreset').value; if (v !== '*'){ $('folderPattern').value = v; autosize($('folderPattern')); } else $('folderPattern').focus(); settingsChanged(); };
 
   $('profileSel').onchange = () => { const n = $('profileSel').value; if (n) loadProfile(n); else LS.set('fdl-lastProfile', ''); };
   $('btnProfSave').onclick = async () => { const n = $('profileSel').value; if (n){ await saveProfile(n); toastHint('Einstellungen „' + n + '“ gespeichert.'); } else $('btnProfNew').click(); };
