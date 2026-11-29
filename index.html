@@ -102,6 +102,12 @@ header .sp{flex:1}
 .tokens button::before{content:"+";margin-right:2px;color:var(--accent);font-weight:700}
 .tokens button:hover{color:var(--text);border-color:var(--accent)}
 .fmt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.fmtRow{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--muted)}
+.fmtRow > span{width:52px;flex:none}
+.seg2{display:flex;flex:1;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg2 button{flex:1;border:none;background:transparent;border-radius:7px;padding:5px 4px;font-size:12px;color:var(--muted);font-family:ui-monospace,"SF Mono",Menlo,monospace}
+.seg2 button:hover:not(:disabled){color:var(--text)}
+.seg2 button.on{background:var(--accent);color:var(--accentInk);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .counter{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--muted)}
 .counter input{width:64px;padding:6px 8px}
 
@@ -285,6 +291,8 @@ input[type=range]{accent-color:var(--accent);width:110px}
         <div class="hint" style="margin-top:6px">{Datum} und {Zeit} sind der <b>Aufnahmezeitpunkt</b> aus den EXIF-Daten des Fotos.</div>
         <div class="lbl" style="margin-top:10px">Freitext für {Text}</div>
         <input type="text" id="freeText" placeholder="z. B. Kroatien">
+        <div class="fmtRow"><span>Datum</span><div class="seg2" data-key="dateFmt"><button type="button" data-v="compact">20261128</button><button type="button" data-v="iso">2026-11-28</button></div></div>
+        <div class="fmtRow"><span>Uhrzeit</span><div class="seg2" data-key="timeFmt"><button type="button" data-v="compact">101530</button><button type="button" data-v="dash">10-15-30</button><button type="button" data-v="dot">10.15.30</button></div></div>
         <div class="counter">Zähler ab <input type="number" id="counterStart" min="0" value="1"> mit <input type="number" id="counterDigits" min="1" max="8" value="4"> Stellen</div>
       </section>
 
@@ -352,7 +360,7 @@ input[type=range]{accent-color:var(--accent);width:110px}
 
 <script>
 'use strict';
-const VERSION = '0.9.2';
+const VERSION = '0.9.4';
 
 /* =====================================================================
    KERN: Dateien lesen, EXIF, Vorschaubilder, Namen (ohne Oberfläche)
@@ -759,7 +767,7 @@ const fmtBytes = b => b >= 1e9 ? (b/1e9).toFixed(1).replace('.',',') + ' GB' : b
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SUPPORTED = 'showDirectoryPicker' in window;
 
-const DEFAULTS = { namePattern:'{Datum}_{Zeit}_{Original}', folderPattern:'{Jahr}/{Datum}', text:'', dateFmt:'iso', timeFmt:'dash',
+const DEFAULTS = { namePattern:'{Datum}_{Zeit}_{Original}', folderPattern:'{Jahr}/{Datum}', text:'', dateFmt:'compact', timeFmt:'compact',
   counterStart:1, counterDigits:4, pairSameName:true, pairSelect:true, lowerExt:true, verify:true };
 let S = Object.assign({}, DEFAULTS);
 let items = [];               // alle geladenen Dateien
@@ -790,13 +798,14 @@ const info = (t, h) => dialog(t, h, [{ label:'OK', value:true, cls:'primary' }])
 /* ---------- Einstellungen ---------- */
 function readUI(){
   S.namePattern = $('namePattern').value; S.folderPattern = $('folderPattern').value; S.text = $('freeText').value;
-  S.dateFmt = 'iso'; S.timeFmt = 'dash';   // festes Format: 2026-11-28 / 10-15-30
+  if (!['compact','iso'].includes(S.dateFmt)) S.dateFmt = 'compact';
+  if (!['compact','dash','dot'].includes(S.timeFmt)) S.timeFmt = 'compact';
   S.counterStart = Math.max(0, parseInt($('counterStart').value) || 0); S.counterDigits = Math.min(8, Math.max(1, parseInt($('counterDigits').value) || 1));
   S.pairSameName = $('optPair').checked; S.pairSelect = $('optPairSel').checked; S.lowerExt = $('optLower').checked; S.verify = $('optVerify').checked;
 }
 function writeUI(){
   $('namePattern').value = S.namePattern; $('folderPattern').value = S.folderPattern; $('freeText').value = S.text || '';
-  S.dateFmt = 'iso'; S.timeFmt = 'dash'; $('counterStart').value = S.counterStart; $('counterDigits').value = S.counterDigits;
+  document.querySelectorAll('.seg2').forEach(g => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S[g.dataset.key]))); $('counterStart').value = S.counterStart; $('counterDigits').value = S.counterDigits;
   $('optPair').checked = S.pairSameName; $('optPairSel').checked = S.pairSelect; $('optLower').checked = S.lowerExt; $('optVerify').checked = S.verify;
   autosizeAll();
   const pre = [...$('folderPreset').options].find(o => o.value === S.folderPattern);
@@ -1149,7 +1158,7 @@ function showHelp(){
   </ol>
   <h4>Platzhalter für Namen und Ordner</h4>
   <ul>
-   <li><b>{Datum}</b>, <b>{Zeit}</b> – Aufnahmedatum und -uhrzeit aus den EXIF-Daten (z. B. 2026-11-28 und 10-15-30); einzeln <b>{Jahr} {Monat} {Tag} {Std} {Min} {Sek} {Ms}</b></li>
+   <li><b>{Datum}</b>, <b>{Zeit}</b> – Aufnahmedatum und -uhrzeit aus den EXIF-Daten (Format unter „Dateiname“ wählbar, z. B. 20261128 und 101530); einzeln <b>{Jahr} {Monat} {Tag} {Std} {Min} {Sek} {Ms}</b></li>
    <li><b>{Original}</b> – ursprünglicher Dateiname ohne Endung (z. B. P1010001)</li>
    <li><b>{Kamera}</b> – Kameramodell · <b>{Zähler}</b> – laufende Nummer in Aufnahme-Reihenfolge · <b>{Text}</b> – Freitext</li>
    <li>Alles andere im Feld wird wörtlich übernommen. „/“ im Unterordner-Muster legt weitere Ebenen an.</li>
@@ -1196,6 +1205,12 @@ function bind(){
   });
   window.addEventListener('resize', autosizeAll);
   ['namePattern','folderPattern','freeText','counterStart','counterDigits'].forEach(id => $(id).addEventListener('input', () => { if (id === 'folderPattern') writePreset(); settingsChanged(); }));
+  document.querySelectorAll('.seg2').forEach(g => g.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    S[g.dataset.key] = b.dataset.v;
+    g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    settingsChanged();
+  }));
   ['optPair','optPairSel','optLower','optVerify'].forEach(id => $(id).addEventListener('change', settingsChanged));
   function writePreset(){ const pre = [...$('folderPreset').options].find(o => o.value === $('folderPattern').value); $('folderPreset').value = pre ? pre.value : '*'; }
   $('folderPreset').onchange = () => { const v = $('folderPreset').value; if (v !== '*'){ $('folderPattern').value = v; autosize($('folderPattern')); } else $('folderPattern').focus(); settingsChanged(); };
