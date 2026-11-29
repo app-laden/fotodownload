@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="FotoDownload">
+<meta name="theme-color" content="#1f5f8b">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>FotoDownload</title>
+<style>
+:root{
+  --bg:#f3f5f8; --panel:#fff; --line:#d9dee5; --text:#1d2430; --muted:#667085;
+  --accent:#1f5f8b; --accent2:#2b7bb5; --ok:#1e8e3e; --warn:#b26a00; --err:#c62828;
+  --sel:#2b7bb5; --tile:170px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 10px}
+button:hover:not(:disabled){border-color:var(--accent2)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover:not(:disabled){background:var(--accent2)}
+button.danger{color:var(--err);border-color:#e8b4b4}
+button.small{padding:3px 8px;font-size:12px}
+input[type=text],input[type=number],select{border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:#fff;width:100%}
+input[type=number]{width:80px}
+label{display:block}
+header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--accent);color:#fff}
+header h1{font-size:17px;margin:0;font-weight:600}
+header .ver{opacity:.75;font-size:12px}
+header .sp{flex:1}
+header button{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+#updateBar{display:none;background:var(--ok);color:#fff;text-align:center;padding:8px;cursor:pointer;font-weight:600}
+#main{flex:1;display:flex;min-height:0}
+#side{width:350px;flex:none;background:var(--panel);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;min-height:0}
+#sideScroll{flex:1;overflow:auto;padding:12px 14px}
+#sideBottom{border-top:1px solid var(--line);padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+#sideBottom button{width:100%;padding:9px}
+.sec{margin-bottom:16px}
+.sec h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 6px}
+.row{display:flex;gap:6px;align-items:center}
+.row > *{flex:none}
+.row .grow{flex:1;min-width:0}
+.tokens{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.tokens button{padding:2px 7px;font-size:12px;border-radius:12px;background:#eef4fa}
+.hint{color:var(--muted);font-size:12px}
+.example{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#f2f4f7;border-radius:6px;padding:6px 8px;word-break:break-all;margin-top:6px}
+.chk{display:flex;gap:7px;align-items:flex-start;margin:5px 0}
+.chk input{margin-top:3px}
+.target{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all}
+.grid2{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:center}
+#progress{display:none}
+#progress .bar{height:8px;background:#e4e8ee;border-radius:4px;overflow:hidden;margin:5px 0}
+#progress .bar div{height:100%;width:0;background:var(--accent2);transition:width .2s}
+#progText{font-size:12px;color:var(--muted)}
+
+#right{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+#toolbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+#toolbar .sp{flex:1}
+#stats{color:var(--muted);font-size:13px}
+#gridWrap{flex:1;overflow:auto;padding:10px 12px 30px;position:relative}
+#drop{position:absolute;inset:10px;border:3px dashed #b9c4d0;border-radius:16px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;color:var(--muted);text-align:center;gap:10px;pointer-events:none}
+#drop .big{font-size:20px;color:var(--text)}
+#right.dragging #gridWrap{outline:3px dashed var(--accent2);outline-offset:-8px;background:#eaf2fa}
+.day{margin:6px 0 16px}
+.dayHead{display:flex;align-items:center;gap:10px;margin:4px 0 8px;position:sticky;top:-10px;background:var(--bg);padding:6px 0;z-index:2}
+.dayHead b{font-size:15px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tile),1fr));gap:10px}
+.tile{position:relative;background:#fff;border:2px solid transparent;border-radius:10px;overflow:hidden;cursor:pointer;
+  box-shadow:0 1px 2px rgba(0,0,0,.08);user-select:none}
+.tile .img{aspect-ratio:3/2;background:#e9edf2;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.tile .img canvas{max-width:100%;max-height:100%;display:block}
+.tile .ph{color:#98a2b3;font-size:13px;text-align:center}
+.tile .cap{padding:4px 7px 6px;font-size:12px;line-height:1.3}
+.tile .cap .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .cap .t{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .badge{position:absolute;top:6px;left:6px;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.6);color:#fff}
+.tile .badge.raw{background:#7b3fb0}
+.tile .badge.video{background:#b0442f}
+.tile .state{position:absolute;bottom:52px;left:6px;font-size:11px;font-weight:600;padding:1px 6px;border-radius:5px;color:#fff}
+.tile .state.kopiert{background:var(--ok)}
+.tile .state.vorhanden{background:#4b7f52}
+.tile .state.fehler{background:var(--err)}
+.tile .check{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;
+  background:rgba(0,0,0,.25);box-shadow:0 0 2px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+.tile.sel{border-color:var(--sel);box-shadow:0 0 0 2px var(--sel)}
+.tile.sel .check{background:var(--sel)}
+.tile.sel .check::after{content:"✓"}
+.tile .dsrc{color:var(--warn)}
+
+#modalBack,#lightbox{position:fixed;inset:0;background:rgba(15,20,30,.5);display:none;align-items:center;justify-content:center;z-index:50}
+#modal{background:#fff;border-radius:12px;max-width:560px;width:calc(100% - 30px);max-height:85vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#modal h3{margin:0;padding:14px 18px 6px;font-size:17px}
+#modalBody{padding:6px 18px 10px;overflow:auto}
+#modalBody p{margin:6px 0}
+#modalBtns{display:flex;justify-content:flex-end;gap:8px;padding:10px 18px 14px}
+#modal.wide{max-width:760px}
+#modalBody h4{margin:14px 0 4px}
+#modalBody ul{margin:4px 0;padding-left:20px}
+#lightbox{background:rgba(0,0,0,.92);flex-direction:column;color:#fff}
+#lbImg{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;width:100%}
+#lbImg canvas{max-width:96vw;max-height:calc(100vh - 80px)}
+#lbCap{padding:10px;font-size:13px;text-align:center}
+#lightbox .x{position:absolute;top:12px;right:16px;font-size:26px;background:none;border:none;color:#fff}
+#noSupport{display:none;background:#fff3cd;border-bottom:1px solid #e8d48a;padding:10px 14px}
+@media (max-width:800px){
+  #main{flex-direction:column}
+  #side{width:auto;max-height:50vh;border-right:none;border-bottom:1px solid var(--line)}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>FotoDownload</h1><span class="ver" id="verLabel"></span>
+  <span class="sp"></span>
+  <button id="btnHelp">Hilfe</button>
+</header>
+<div id="updateBar">Neue Version bereit – hier tippen zum Aktualisieren</div>
+<div id="noSupport"><b>Dieser Browser kann nicht in Ordner schreiben.</b> FotoDownload braucht <b>Google Chrome</b> oder <b>Microsoft Edge</b> am Mac oder PC. Safari (auch auf iPad/iPhone) unterstützt das Kopieren in einen gewählten Ordner und das Löschen auf der Karte nicht.</div>
+
+<div id="main">
+  <aside id="side">
+    <div id="sideScroll">
+      <div class="sec">
+        <h2>Einstellungen</h2>
+        <div class="row">
+          <select id="profileSel" class="grow"></select>
+          <button id="btnProfSave" title="Einstellungen unter diesem Namen speichern">Speichern</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="btnProfNew" class="small">Speichern unter …</button>
+          <button id="btnProfDel" class="small danger">Löschen</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <h2>Zielordner</h2>
+        <div class="row">
+          <div class="grow target" id="targetName">– noch nicht gewählt –</div>
+          <button id="btnTarget">Wählen …</button>
+        </div>
+        <div class="hint" id="targetHint"></div>
+      </div>
+
+      <div class="sec">
+        <h2>Unterordner</h2>
+        <select id="folderPreset" style="margin-bottom:6px">
+          <option value="{Jahr}/{Datum}">Jahr / Datum (2026/2026-11-29)</option>
+          <option value="{Datum}">Datum (2026-11-29)</option>
+          <option value="{Jahr}/{Datum} {Text}">Jahr / Datum + Freitext</option>
+          <option value="{Jahr}/{Monat}">Jahr / Monat</option>
+          <option value="{Jahr}/{Monat}/{Tag}">Jahr / Monat / Tag</option>
+          <option value="">keine Unterordner</option>
+          <option value="*">eigenes Muster …</option>
+        </select>
+        <input type="text" id="folderPattern" data-pattern="1" spellcheck="false">
+      </div>
+
+      <div class="sec">
+        <h2>Dateiname</h2>
+        <input type="text" id="namePattern" data-pattern="1" spellcheck="false">
+        <div class="tokens" id="tokens"></div>
+        <label>Freitext für {Text}
+          <input type="text" id="freeText" placeholder="z. B. Kroatien">
+        </label>
+        <div class="grid2" style="margin-top:8px">
+          <span>Datum</span>
+          <select id="dateFmt"><option value="iso">2026-11-29</option><option value="compact">20261129</option></select>
+          <span>Uhrzeit</span>
+          <select id="timeFmt"><option value="dash">14-03-25</option><option value="compact">140325</option><option value="dot">14.03.25</option></select>
+          <span>Zähler</span>
+          <div class="row">ab <input type="number" id="counterStart" min="0" value="1"> Stellen <input type="number" id="counterDigits" min="1" max="8" value="4" style="width:60px"></div>
+        </div>
+        <div class="example" id="example"></div>
+      </div>
+
+      <div class="sec">
+        <h2>Optionen</h2>
+        <label class="chk"><input type="checkbox" id="optPair"> <span>RAW und JPG bekommen denselben Namen (nur andere Endung)</span></label>
+        <label class="chk"><input type="checkbox" id="optPairSel"> <span>RAW und JPG gemeinsam auswählen</span></label>
+        <label class="chk"><input type="checkbox" id="optLower"> <span>Dateiendung klein schreiben (.orf, .jpg)</span></label>
+        <label class="chk"><input type="checkbox" id="optVerify"> <span>Kopien genau prüfen (Prüfsumme, etwas langsamer)</span></label>
+      </div>
+    </div>
+
+    <div id="sideBottom">
+      <div id="progress">
+        <div id="progTitle" style="font-weight:600"></div>
+        <div class="bar"><div id="progBar"></div></div>
+        <div class="row"><span id="progText" class="grow"></span><button id="btnCancel" class="small">Abbrechen</button></div>
+      </div>
+      <button id="btnAll" class="primary">Alle herunterladen</button>
+      <button id="btnSel" class="primary">Ausgewählte herunterladen</button>
+      <button id="btnDel" class="danger">Markierte Dateien löschen</button>
+    </div>
+  </aside>
+
+  <section id="right">
+    <div id="toolbar">
+      <button id="btnPickSrc">Ordner / Karte wählen …</button>
+      <button id="btnSelAll">Alle auswählen</button>
+      <button id="btnSelNone">Auswahl aufheben</button>
+      <button id="btnClear">Liste leeren</button>
+      <span class="sp"></span>
+      <span id="stats"></span>
+      <label class="row" title="Größe der Vorschaubilder">🔍 <input type="range" id="tileSize" min="110" max="340" value="170" style="width:100px"></label>
+    </div>
+    <div id="gridWrap">
+      <div id="drop">
+        <div class="big">Bilder, Ordner oder die ganze Speicherkarte hierher ziehen</div>
+        <div>oder oben „Ordner / Karte wählen …“</div>
+        <div class="hint">Klick = auswählen · Shift-Klick = Bereich · Doppelklick = groß ansehen</div>
+      </div>
+      <div id="grid"></div>
+    </div>
+  </section>
+</div>
+
+<div id="modalBack"><div id="modal"><h3 id="modalTitle"></h3><div id="modalBody"></div><div id="modalBtns"></div></div></div>
+<div id="lightbox"><button class="x" id="lbClose">✕</button><div id="lbImg"></div><div id="lbCap"></div></div>
+
+<script>
+'use strict';
+const VERSION = '0.9.0';
+
+/* =====================================================================
+   KERN: Dateien lesen, EXIF, Vorschaubilder, Namen (ohne Oberfläche)
+   ===================================================================== */
+const RAW_EXT = new Set(['orf','ori','nef','nrw','cr2','cr3','crw','arw','srf','sr2','raf','rw2','rwl','dng','pef','srw','x3f','3fr','iiq','erf','mef','mos','kdc','dcr']);
+const JPG_EXT = new Set(['jpg','jpeg','jpe']);
+const IMG_EXT = new Set(['png','tif','tiff','heic','heif','hif','webp','gif','avif']);
+const VID_EXT = new Set(['mov','mp4','m4v','avi','mts','m2ts','3gp','mkv']);
+const DECODABLE = new Set(['jpg','jpeg','jpe','png','webp','gif','avif']);
+
+function extOf(name){ const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i+1).toLowerCase() : ''; }
+function baseOf(name){ const i = name.lastIndexOf('.'); return i > 0 ? name.slice(0,i) : name; }
+function kindOf(ext){
+  if (RAW_EXT.has(ext)) return 'raw';
+  if (JPG_EXT.has(ext)) return 'jpg';
+  if (IMG_EXT.has(ext)) return 'img';
+  if (VID_EXT.has(ext)) return 'video';
+  return null;
+}
+
+class Src {
+  constructor(blob){ this.blob = blob; this.size = blob.size; this.head = new Uint8Array(0); }
+  async init(n){ const l = Math.min(n, this.size); this.head = new Uint8Array(await this.blob.slice(0, l).arrayBuffer()); return this; }
+  async read(off, len){
+    if (off < 0 || off >= this.size) return new Uint8Array(0);
+    len = Math.max(0, Math.min(len, this.size - off));
+    if (off + len <= this.head.length) return this.head.subarray(off, off + len);
+    return new Uint8Array(await this.blob.slice(off, off + len).arrayBuffer());
+  }
+}
+const g16 = (b,p,le) => le ? (b[p] | b[p+1]<<8) : (b[p]<<8 | b[p+1]);
+const g32 = (b,p,le) => (le ? (b[p] | b[p+1]<<8 | b[p+2]<<16 | b[p+3]<<24) : (b[p]<<24 | b[p+1]<<16 | b[p+2]<<8 | b[p+3])) >>> 0;
+const TSIZE = [0,1,1,2,4,8,1,1,2,4,8,4,8,4];
+
+async function readIFD(src, base, off, le){
+  const pos = base + off;
+  if (off < 8 || pos + 2 > src.size) return null;
+  const nb = await src.read(pos, 2); if (nb.length < 2) return null;
+  const n = g16(nb, 0, le);
+  if (n === 0 || n > 600) return null;
+  const b = await src.read(pos + 2, n*12 + 4);
+  if (b.length < n*12) return null;
+  const entries = new Map();
+  for (let i = 0; i < n; i++){
+    const p = i*12, tag = g16(b,p,le), type = g16(b,p+2,le), count = g32(b,p+4,le);
+    if (type < 1 || type > 13) continue;
+    const size = TSIZE[type] * count;
+    const dataOff = size <= 4 ? pos + 2 + p + 8 : base + g32(b, p+8, le);
+    entries.set(tag, { type, count, size, dataOff });
+  }
+  const next = b.length >= n*12 + 4 ? g32(b, n*12, le) : 0;
+  return { entries, next };
+}
+async function ifdNums(src, e, le, max = 16){
+  if (!e) return [];
+  const k = Math.min(e.count, max), sz = TSIZE[e.type];
+  const b = await src.read(e.dataOff, k*sz); const out = [];
+  for (let i = 0; i < k && (i+1)*sz <= b.length; i++){
+    if (sz === 2) out.push(g16(b, i*2, le));
+    else if (sz === 4) out.push(g32(b, i*4, le));
+    else if (sz === 1) out.push(b[i]);
+  }
+  return out;
+}
+async function ifdStr(src, e){
+  if (!e || e.count > 256) return '';
+  const b = await src.read(e.dataOff, e.count);
+  let s = ''; for (const c of b){ if (!c) break; s += String.fromCharCode(c); }
+  return s.trim();
+}
+
+/** Liest eine TIFF-Struktur (EXIF-Block, RAW-Datei) und sammelt Angaben + Vorschau-Kandidaten. */
+async function parseTiff(src, base, meta, cands){
+  const h = await src.read(base, 8);
+  if (h.length < 8) return false;
+  let le;
+  if (h[0] === 0x49 && h[1] === 0x49) le = true; else if (h[0] === 0x4D && h[1] === 0x4D) le = false; else return false;
+  const ifd0 = g32(h, 4, le);
+  const seen = new Set();
+  let ok = false;
+  const visit = async (off, depth, isIFD0chain) => {
+    let idx = 0;
+    while (off && !seen.has(off) && idx < 6 && depth < 4){
+      seen.add(off);
+      const ifd = await readIFD(src, base, off, le);
+      if (!ifd) break;
+      ok = true;
+      const E = ifd.entries;
+      if (E.has(0x010F) && !meta.make) meta.make = await ifdStr(src, E.get(0x010F));
+      if (E.has(0x0110) && !meta.model) meta.model = await ifdStr(src, E.get(0x0110));
+      if (E.has(0x0112) && meta.orient == null && isIFD0chain && idx === 0) meta.orient = (await ifdNums(src, E.get(0x0112), le, 1))[0];
+      if (E.has(0x0132) && !meta.dt) meta.dt = await ifdStr(src, E.get(0x0132));
+      if (E.has(0x9003) && !meta.dto) meta.dto = await ifdStr(src, E.get(0x9003));
+      if (E.has(0x9291) && !meta.sub) meta.sub = await ifdStr(src, E.get(0x9291));
+      if (E.has(0x0201) && E.has(0x0202)){
+        const o = (await ifdNums(src, E.get(0x0201), le, 1))[0], l = (await ifdNums(src, E.get(0x0202), le, 1))[0];
+        if (o && l) cands.push({ off: base + o, len: l });
+      }
+      if (E.has(0x002E) && E.get(0x002E).count > 1000){ const e = E.get(0x002E); cands.push({ off: e.dataOff, len: e.count }); }
+      if (E.has(0x0103) && E.has(0x0111) && E.has(0x0117)){
+        const comp = (await ifdNums(src, E.get(0x0103), le, 1))[0];
+        if ((comp === 6 || comp === 7) && E.get(0x0111).count === 1){
+          const o = (await ifdNums(src, E.get(0x0111), le, 1))[0], l = (await ifdNums(src, E.get(0x0117), le, 1))[0];
+          if (o && l) cands.push({ off: base + o, len: l });
+        }
+      }
+      if (E.has(0x8769)){ const o = (await ifdNums(src, E.get(0x8769), le, 1))[0]; await visit(o, depth+1, false); }
+      if (E.has(0x014A)){ for (const o of await ifdNums(src, E.get(0x014A), le, 8)) await visit(o, depth+1, false); }
+      off = ifd.next; idx++;
+    }
+  };
+  await visit(ifd0, 0, true);
+  return ok;
+}
+
+/** Kopf einer JPEG-Datei: Größe, eigene Ausrichtung, Lage des EXIF-Blocks. null = nicht anzeigbar. */
+async function jpegInfo(src, off){
+  const h = await src.read(off, 4);
+  if (h.length < 4 || h[0] !== 0xFF || h[1] !== 0xD8 || h[2] !== 0xFF) return null;
+  let p = off + 2, exif = null, guard = 0;
+  while (p + 4 < src.size && guard++ < 60){
+    const m = await src.read(p, 10);
+    if (m.length < 4 || m[0] !== 0xFF) return null;
+    let mk = m[1];
+    if (mk === 0xFF){ p += 1; continue; }
+    if ((mk >= 0xD0 && mk <= 0xD7) || mk === 0x01){ p += 2; continue; }
+    const len = m[2]<<8 | m[3];
+    if (len < 2) return null;
+    if (mk === 0xE1 && exif == null){
+      const sig = await src.read(p+4, 6);
+      if (sig[0]===0x45 && sig[1]===0x78 && sig[2]===0x69 && sig[3]===0x66 && sig[4]===0 && sig[5]===0) exif = p + 10;
+    }
+    if (mk === 0xC0 || mk === 0xC1 || mk === 0xC2){
+      const s = await src.read(p+5, 4);
+      const hh = s[0]<<8 | s[1], ww = s[2]<<8 | s[3];
+      if (!ww || !hh) return null;
+      return { w: ww, h: hh, exif, sofEnd: p + 2 + len };
+    }
+    if ((mk >= 0xC3 && mk <= 0xCF && mk !== 0xC4 && mk !== 0xC8 && mk !== 0xCC) || mk === 0xDA || mk === 0xD9) return null;
+    p += 2 + len;
+  }
+  return null;
+}
+async function ownOrientation(src, exifBase){
+  if (exifBase == null) return 1;
+  const m = {}; try { await parseTiff(src, exifBase, m, []); } catch(e){}
+  return m.orient || 1;
+}
+async function findJpegEnd(src, from, maxLen = 40e6){
+  const CH = 1 << 20;
+  let p = from, prevFF = false;
+  while (p < src.size && p - from < maxLen){
+    const b = await src.read(p, CH);
+    if (!b.length) break;
+    if (prevFF && b[0] === 0xD9) return p + 1;
+    for (let i = 0; i < b.length - 1; i++) if (b[i] === 0xFF && b[i+1] === 0xD9) return p + i + 2;
+    prevFF = b[b.length-1] === 0xFF;
+    p += b.length;
+  }
+  return null;
+}
+/** Sucht eingebettete JPEG-Vorschauen, wenn die TIFF-Struktur keine verrät (z. B. ORF, PEF, CR3). */
+async function scanJpegs(src, limit = 32e6){
+  const out = [], CH = 4 << 20, end = Math.min(src.size, limit);
+  let p = 0;
+  while (p < end){
+    const b = await src.read(p, Math.min(CH, end - p) + 3);
+    if (b.length < 4) break;
+    let jumped = false;
+    for (let i = 0; i < b.length - 3; i++){
+      if (b[i] === 0xFF && b[i+1] === 0xD8 && b[i+2] === 0xFF && (b[i+3] >= 0xC0)){
+        const off = p + i;
+        const inf = await jpegInfo(src, off);
+        if (!inf || inf.w < 100) continue;
+        const e = await findJpegEnd(src, inf.sofEnd);
+        if (!e) continue;
+        out.push({ off, len: e - off, w: inf.w, h: inf.h, exif: inf.exif });
+        if (Math.max(inf.w, inf.h) >= 1200) return out;
+        p = e; jumped = true; break;
+      }
+    }
+    if (!jumped) p += CH;
+  }
+  return out;
+}
+
+function parseExifDate(s, sub){
+  const m = /^(\d{4})[:\-](\d{2})[:\-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(s || '');
+  if (!m || m[1] === '0000' || +m[2] < 1 || +m[2] > 12 || +m[3] < 1) return null;
+  return { Y:+m[1], M:+m[2], D:+m[3], h:+m[4], m:+m[5], s:+m[6], ms: ((sub || '').replace(/\D/g,'') + '000').slice(0,3) };
+}
+function dateFromMs(ms){
+  const d = new Date(ms);
+  return { Y:d.getFullYear(), M:d.getMonth()+1, D:d.getDate(), h:d.getHours(), m:d.getMinutes(), s:d.getSeconds(), ms: String(d.getMilliseconds()).padStart(3,'0') };
+}
+function dateKey(d){ return d.Y*1e10 + d.M*1e8 + d.D*1e6 + d.h*1e4 + d.m*100 + d.s + (+d.ms)/1000; }
+
+/** Liest Aufnahmedatum, Kamera, Ausrichtung und Vorschau-Kandidaten einer Datei. */
+async function readMeta(file, kind){
+  const meta = {}, cands = [];
+  let mainInfo = null;
+  if (kind !== 'video'){
+    try {
+      const src = await new Src(file).init(192 * 1024);
+      const h = src.head;
+      const isTiff = h.length > 8 && ((h[0]===0x49 && h[1]===0x49) || (h[0]===0x4D && h[1]===0x4D));
+      if (h[0] === 0xFF && h[1] === 0xD8){
+        mainInfo = await jpegInfo(src, 0);
+        if (mainInfo && mainInfo.exif != null) await parseTiff(src, mainInfo.exif, meta, cands);
+      } else if (isTiff){
+        await parseTiff(src, 0, meta, cands);
+      } else if (String.fromCharCode(...h.subarray(0,15)) === 'FUJIFILMCCD-RAW'){
+        const off = g32(h, 84, false), len = g32(h, 88, false);
+        const inf = await jpegInfo(src, off);
+        if (inf){ if (inf.exif != null) await parseTiff(src, inf.exif, meta, []); cands.push({ off, len }); }
+      } else {
+        // HEIC, CR3 u. a.: eingebettete TIFF-Blöcke im Dateikopf suchen
+        for (let i = 0; i < h.length - 8 && !(meta.dto && meta.model); i++){
+          if ((h[i]===0x49 && h[i+1]===0x49 && h[i+2]===0x2A && h[i+3]===0) || (h[i]===0x4D && h[i+1]===0x4D && h[i+2]===0 && h[i+3]===0x2A)){
+            try { await parseTiff(src, i, meta, []); } catch(e){}
+          }
+        }
+      }
+    } catch (e) { console.warn('EXIF', file.name, e); }
+  }
+  let date = parseExifDate(meta.dto, meta.sub), dateSrc = 'exif';
+  if (!date){ date = parseExifDate(meta.dt, meta.sub); }
+  if (!date){ date = dateFromMs(file.lastModified || Date.now()); dateSrc = 'datei'; }
+  return { date, dateSrc, make: meta.make || '', model: meta.model || '', orient: meta.orient || 1,
+           cands, mainW: mainInfo ? mainInfo.w : 0, mainH: mainInfo ? mainInfo.h : 0 };
+}
+
+/** Liste der anzeigbaren Vorschaubilder (klein → groß). */
+async function getPreviews(it){
+  if (it.pv) return it.pv;
+  const src = await new Src(it.file).init(64 * 1024);
+  const list = [];
+  for (const c of it.cands || []){
+    const inf = await jpegInfo(src, c.off);
+    if (inf && c.len > 0 && c.off + c.len <= src.size + 2) list.push({ off: c.off, len: c.len, w: inf.w, h: inf.h, exif: inf.exif });
+  }
+  if (!list.some(x => Math.max(x.w, x.h) >= 400) && it.kind === 'raw'){
+    for (const x of await scanJpegs(src)) if (!list.some(y => y.off === x.off)) list.push(x);
+  }
+  for (const x of list) x.own = await ownOrientation(src, x.exif);
+  list.sort((a,b) => a.w*a.h - b.w*b.h);
+  it.pv = list;
+  return list;
+}
+
+function drawOriented(bmp, orient, maxDim){
+  const sw = bmp.width, sh = bmp.height;
+  const sc = Math.min(1, maxDim / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw*sc)), h = Math.max(1, Math.round(sh*sc));
+  const swap = orient >= 5 && orient <= 8;
+  const c = document.createElement('canvas');
+  c.width = swap ? h : w; c.height = swap ? w : h;
+  const x = c.getContext('2d');
+  switch (orient){
+    case 2: x.transform(-1,0,0,1,w,0); break;
+    case 3: x.transform(-1,0,0,-1,w,h); break;
+    case 4: x.transform(1,0,0,-1,0,h); break;
+    case 5: x.transform(0,1,1,0,0,0); break;
+    case 6: x.transform(0,1,-1,0,h,0); break;
+    case 7: x.transform(0,-1,-1,0,h,w); break;
+    case 8: x.transform(0,-1,1,0,0,w); break;
+  }
+  x.drawImage(bmp, 0, 0, w, h);
+  return c;
+}
+async function decodeScaled(blob, w, h, maxDim, own){
+  // Chrome wendet eine EXIF-Ausrichtung im Bild selbst an (own); Zielgröße dann in gedrehten Maßen angeben
+  if (own >= 5 && own <= 8){ const t = w; w = h; h = t; }
+  const sc = (w && h) ? Math.min(1, maxDim / Math.max(w, h)) : 1;
+  const opt = {};
+  if (sc < 1){ opt.resizeWidth = Math.max(1, Math.round(w*sc)); opt.resizeHeight = Math.max(1, Math.round(h*sc)); opt.resizeQuality = 'medium'; }
+  return createImageBitmap(blob, opt);
+}
+/** Erzeugt ein Bild (Canvas) für die Kachel bzw. die Großansicht. */
+async function renderPreview(it, maxDim){
+  if (it.kind === 'video') return null;
+  const pv = await getPreviews(it);
+  if (DECODABLE.has(it.ext)){
+    try {
+      const own = it.kind === 'jpg' ? (it.orient || 1) : 1;
+      const bmp = await decodeScaled(it.file, it.mainW, it.mainH, maxDim, own);
+      const c = drawOriented(bmp, 1, maxDim); bmp.close && bmp.close(); return c;
+    } catch(e){ /* weiter mit Vorschau */ }
+  }
+  let order;
+  const need = Math.min(maxDim, 1200);
+  const big = pv.filter(x => Math.max(x.w, x.h) >= need);
+  order = big.length ? [big[0], ...pv.filter(x => x !== big[0]).reverse()] : pv.slice().reverse();
+  for (const c of order){
+    try {
+      const blob = it.file.slice(c.off, c.off + c.len, 'image/jpeg');
+      const own = c.own || 1;
+      const bmp = await decodeScaled(blob, c.w, c.h, maxDim, own);
+      const cv = drawOriented(bmp, own !== 1 ? 1 : (it.orient || 1), maxDim); bmp.close && bmp.close(); return cv;
+    } catch(e){ /* nächster Kandidat */ }
+  }
+  return null;
+}
+
+/* ---------- Namen bilden ---------- */
+const TOKEN_LIST = ['Datum','Zeit','Jahr','Monat','Tag','Std','Min','Sek','Ms','Original','Kamera','Zähler','Text'];
+function normTok(t){ return t.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue'); }
+function tokenValues(rep, S, counter){
+  const d = rep.date, p2 = n => String(n).padStart(2,'0');
+  const datum = S.dateFmt === 'compact' ? `${d.Y}${p2(d.M)}${p2(d.D)}` : `${d.Y}-${p2(d.M)}-${p2(d.D)}`;
+  const sep = S.timeFmt === 'compact' ? '' : S.timeFmt === 'dot' ? '.' : '-';
+  const zeit = [p2(d.h), p2(d.m), p2(d.s)].join(sep);
+  const cam = (rep.model || '').replace(new RegExp('^' + (rep.make || '').split(' ')[0] + '\\s*', 'i'), '').replace(/\s+/g, '-');
+  return {
+    datum, zeit, jahr: String(d.Y), monat: p2(d.M), tag: p2(d.D), std: p2(d.h), min: p2(d.m), sek: p2(d.s), ms: d.ms,
+    original: rep.base, kamera: cam || 'Kamera', zaehler: String(counter).padStart(Math.max(1, +S.counterDigits || 1), '0'),
+    text: (S.text || '').trim()
+  };
+}
+function applyPattern(pat, vals){
+  return (pat || '').replace(/\{([^}]+)\}/g, (all, t) => { const v = vals[normTok(t.trim())]; return v != null ? v : all; });
+}
+function cleanSegment(s){
+  s = s.replace(/[\/\\:*?"<>|\x00-\x1f]/g, '-');
+  s = s.replace(/[ _\-]{2,}/g, run => run.includes('_') ? '_' : run.includes('-') ? '-' : ' ');
+  s = s.replace(/^[ _\-.]+|[ _\-.]+$/g, '');
+  return s.slice(0, 200);
+}
+function buildFolder(pat, vals){
+  return applyPattern(pat, vals).split('/').map(cleanSegment).filter(Boolean);
+}
+
+/** Fasst RAW+JPG (gleicher Name im gleichen Ordner) zu Einheiten zusammen. */
+function makeUnits(items, S){
+  const map = new Map(), units = [];
+  for (const it of items){
+    const key = S.pairSameName ? it.pairKey : it.id;
+    let u = map.get(key);
+    if (!u){ u = { key, members: [] }; map.set(key, u); units.push(u); }
+    u.members.push(it);
+  }
+  for (const u of units){
+    u.rep = u.members.find(m => m.dateSrc === 'exif' && m.kind === 'jpg') || u.members.find(m => m.dateSrc === 'exif') || u.members[0];
+    u.sortKey = dateKey(u.rep.date);
+  }
+  units.sort((a,b) => a.sortKey - b.sortKey || a.rep.name.localeCompare(b.rep.name) || a.rep.path.localeCompare(b.rep.path));
+  return units;
+}
+/** Plant Zielordner und Namen ohne Blick auf den Zielordner (für Vorschau und als Ausgangspunkt). */
+function planNames(items, S){
+  const units = makeUnits(items, S);
+  let n = +S.counterStart || 0;
+  const used = new Set();
+  for (const u of units){
+    const vals = tokenValues(u.rep, S, n++);
+    u.folder = buildFolder(S.folderPattern, vals);
+    let base = cleanSegment(applyPattern(S.namePattern, vals)) || 'Bild';
+    const fk = u.folder.join('/').toLowerCase() + '/';
+    let b = base, k = 2;
+    while (u.members.some(m => used.has(fk + (b + '.' + m.ext).toLowerCase())) ) b = base + '_' + k++;
+    u.base = b;
+    for (const m of u.members){
+      m.targetExt = S.lowerExt ? m.ext.toLowerCase() : m.origExt;
+      used.add(fk + (b + '.' + m.ext).toLowerCase());
+    }
+  }
+  return units;
+}
+
+/* ---------- Kopieren ---------- */
+async function sha256(buf){ return new Uint8Array(await crypto.subtle.digest('SHA-256', buf)).join(','); }
+async function existsInfo(dir, name){
+  try { const fh = await dir.getFileHandle(name); const f = await fh.getFile(); return { size: f.size }; }
+  catch(e){ if (e.name === 'NotFoundError') return null; if (e.name === 'TypeMismatchError') return { size: -1 }; throw e; }
+}
+async function copyOne(file, dir, name, verify){
+  const fh = await dir.getFileHandle(name, { create: true });
+  const w = await fh.createWritable();
+  try {
+    if (verify && file.size <= 600e6){
+      const buf = await file.arrayBuffer();
+      if (buf.byteLength !== file.size) throw new Error('Datei konnte nicht vollständig gelesen werden');
+      const h1 = await sha256(buf);
+      await w.write(buf); await w.close();
+      const back = await (await fh.getFile()).arrayBuffer();
+      if (back.byteLength !== buf.byteLength || await sha256(back) !== h1) throw new Error('Prüfsumme der Kopie stimmt nicht');
+    } else {
+      await w.write(file); await w.close();
+      const f2 = await fh.getFile();
+      if (f2.size !== file.size) throw new Error('Größe der Kopie stimmt nicht');
+    }
+  } catch (e){
+    try { await w.abort(); } catch(_){}
+    try { await dir.removeEntry(name); } catch(_){}
+    throw e;
+  }
+}
+
+/* =====================================================================
+   OBERFLÄCHE
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const fmtBytes = b => b >= 1e9 ? (b/1e9).toFixed(1).replace('.',',') + ' GB' : b >= 1e6 ? (b/1e6).toFixed(1).replace('.',',') + ' MB' : Math.round(b/1e3) + ' KB';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SUPPORTED = 'showDirectoryPicker' in window;
+
+const DEFAULTS = { namePattern:'{Datum}_{Zeit}_{Original}', folderPattern:'{Jahr}/{Datum}', text:'', dateFmt:'iso', timeFmt:'dash',
+  counterStart:1, counterDigits:4, pairSameName:true, pairSelect:true, lowerExt:true, verify:true };
+let S = Object.assign({}, DEFAULTS);
+let items = [];               // alle geladenen Dateien
+const roots = new Map();      // Quell-Wurzeln (Ordner/Dateien) für Löschrechte
+let nextId = 1, lastClicked = null, busy = false, cancelFlag = false, targetHandle = null;
+
+/* ---------- Speicher (localStorage + IndexedDB für Ordnerzugriff) ---------- */
+const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
+             set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+function idb(){ return new Promise((res, rej) => { const r = indexedDB.open('fdl-db', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbGet(k){ try { const db = await idb(); return await new Promise(res => { const q = db.transaction('h').objectStore('h').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch(e){ return null; } }
+async function idbSet(k, v){ try { const db = await idb(); await new Promise(res => { const t = db.transaction('h','readwrite'); if (v == null) t.objectStore('h').delete(k); else t.objectStore('h').put(v, k); t.oncomplete = res; t.onerror = res; }); } catch(e){} }
+
+/* ---------- Dialoge ---------- */
+function dialog(title, html, buttons, wide){
+  return new Promise(res => {
+    $('modalTitle').textContent = title; $('modalBody').innerHTML = html;
+    $('modal').classList.toggle('wide', !!wide);
+    const bb = $('modalBtns'); bb.innerHTML = '';
+    buttons.forEach(b => { const e = document.createElement('button'); e.textContent = b.label; if (b.cls) e.className = b.cls;
+      e.onclick = () => { const inp = $('modalBody').querySelector('input'); $('modalBack').style.display = 'none'; res({ value: b.value, input: inp ? inp.value : null }); }; bb.appendChild(e); });
+    $('modalBack').style.display = 'flex';
+    const inp = $('modalBody').querySelector('input'); (inp || bb.lastChild).focus();
+  });
+}
+const info = (t, h) => dialog(t, h, [{ label:'OK', value:true, cls:'primary' }]);
+
+/* ---------- Einstellungen ---------- */
+function readUI(){
+  S.namePattern = $('namePattern').value; S.folderPattern = $('folderPattern').value; S.text = $('freeText').value;
+  S.dateFmt = $('dateFmt').value; S.timeFmt = $('timeFmt').value;
+  S.counterStart = Math.max(0, parseInt($('counterStart').value) || 0); S.counterDigits = Math.min(8, Math.max(1, parseInt($('counterDigits').value) || 1));
+  S.pairSameName = $('optPair').checked; S.pairSelect = $('optPairSel').checked; S.lowerExt = $('optLower').checked; S.verify = $('optVerify').checked;
+}
+function writeUI(){
+  $('namePattern').value = S.namePattern; $('folderPattern').value = S.folderPattern; $('freeText').value = S.text || '';
+  $('dateFmt').value = S.dateFmt; $('timeFmt').value = S.timeFmt; $('counterStart').value = S.counterStart; $('counterDigits').value = S.counterDigits;
+  $('optPair').checked = S.pairSameName; $('optPairSel').checked = S.pairSelect; $('optLower').checked = S.lowerExt; $('optVerify').checked = S.verify;
+  const pre = [...$('folderPreset').options].find(o => o.value === S.folderPattern);
+  $('folderPreset').value = pre ? pre.value : '*';
+}
+function settingsChanged(){ readUI(); LS.set('fdl-settings', S); updateExample(); }
+function updateExample(){
+  const rep = items.find(i => i.date) || { date: dateFromMs(Date.now()), base: 'P1010001', model: 'E-M1MarkII', make: 'OLYMPUS', ext: 'orf', origExt: 'ORF' };
+  const vals = tokenValues(rep, S, +S.counterStart || 0);
+  const folder = buildFolder(S.folderPattern, vals);
+  const base = cleanSegment(applyPattern(S.namePattern, vals)) || 'Bild';
+  const ext = S.lowerExt ? (rep.ext || 'jpg') : (rep.origExt || 'JPG');
+  const root = targetHandle ? targetHandle.name : 'Zielordner';
+  $('example').textContent = [root, ...folder, base + '.' + ext].join(' / ');
+}
+function profiles(){ return LS.get('fdl-profiles', {}); }
+function fillProfiles(sel){
+  const P = profiles(), s = $('profileSel'); s.innerHTML = '<option value="">– aktuelle Einstellungen –</option>';
+  Object.keys(P).sort((a,b) => a.localeCompare(b)).forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = n; s.appendChild(o); });
+  s.value = sel && P[sel] ? sel : '';
+}
+async function saveProfile(name){
+  readUI(); const P = profiles(); P[name] = Object.assign({}, S); LS.set('fdl-profiles', P);
+  await idbSet('target:' + name, targetHandle || null);
+  LS.set('fdl-lastProfile', name); fillProfiles(name);
+}
+async function loadProfile(name){
+  const P = profiles(); if (!P[name]) return;
+  S = Object.assign({}, DEFAULTS, P[name]); writeUI(); LS.set('fdl-settings', S); LS.set('fdl-lastProfile', name);
+  const h = await idbGet('target:' + name);
+  if (h){ targetHandle = h; await idbSet('target', h); }
+  showTarget(); updateExample();
+}
+
+/* ---------- Zielordner ---------- */
+async function showTarget(){
+  $('targetName').textContent = targetHandle ? targetHandle.name : '– noch nicht gewählt –';
+  let hint = '';
+  if (targetHandle && targetHandle.queryPermission){
+    try { const p = await targetHandle.queryPermission({ mode: 'readwrite' }); if (p !== 'granted') hint = 'Zugriff wird beim Herunterladen noch einmal bestätigt.'; } catch(e){}
+  }
+  $('targetHint').textContent = hint; updateExample();
+}
+async function pickTarget(){
+  try {
+    const h = await window.showDirectoryPicker({ id: 'fdl-target', mode: 'readwrite', startIn: 'pictures' });
+    targetHandle = h; await idbSet('target', h); showTarget();
+  } catch(e){ if (e.name !== 'AbortError') info('Zielordner', '<p>Der Ordner konnte nicht gewählt werden:</p><p>' + esc(e.message) + '</p>'); }
+}
+async function ensurePerm(h, mode){
+  if (!h) return false;
+  try {
+    if (await h.queryPermission({ mode }) === 'granted') return true;
+    return (await h.requestPermission({ mode })) === 'granted';
+  } catch(e){ return false; }
+}
+
+/* ---------- Dateien hinzufügen ---------- */
+const SKIP_DIRS = new Set(['system volume information','.trashes','.spotlight-v100','.fseventsd','$recycle.bin']);
+async function walk(dir, path, rootId, out, stat){
+  for await (const [name, h] of dir.entries()){
+    if (name.startsWith('.')) continue;
+    if (h.kind === 'directory'){ if (!SKIP_DIRS.has(name.toLowerCase())) await walk(h, path ? path + '/' + name : name, rootId, out, stat); }
+    else out.push({ handle: h, parent: dir, path, rootId, name });
+    stat.n++; if (stat.n % 200 === 0) setProgress('Dateien werden gesucht …', null, stat.n + ' Einträge');
+  }
+}
+async function addHandles(handles){
+  if (busy) return;
+  busy = true; updateButtons();
+  const found = [], stat = { n: 0 };
+  try {
+    showProgress(true, 'Dateien werden gesucht …');
+    for (const h of handles){
+      if (!h) continue;
+      const rootId = 'r' + (roots.size + 1) + '_' + h.name;
+      roots.set(rootId, { handle: h });
+      if (h.kind === 'directory') await walk(h, h.name, rootId, found, stat);
+      else if (!h.name.startsWith('.')) found.push({ handle: h, parent: null, path: '', rootId, name: h.name });
+    }
+    await addFound(found);
+  } catch(e){
+    info('Fehler beim Lesen', '<p>' + esc(e.message) + '</p>');
+  } finally { busy = false; showProgress(false); updateButtons(); }
+}
+async function addFound(found){
+  const have = new Set(items.map(i => i.dupKey));
+  let ignored = 0; const fresh = [];
+  for (const f of found){
+    const ext = extOf(f.name), kind = kindOf(ext);
+    if (!kind){ ignored++; continue; }
+    fresh.push(Object.assign(f, { ext, kind, origExt: f.name.slice(f.name.lastIndexOf('.')+1) }));
+  }
+  let done = 0;
+  const work = async f => {
+    const file = await f.handle.getFile();
+    const dupKey = f.path + '/' + f.name + '|' + file.size;
+    if (have.has(dupKey)) return;
+    have.add(dupKey);
+    const m = await readMeta(file, f.kind);
+    items.push(Object.assign({ id: 'i' + (nextId++), file, size: file.size, base: baseOf(f.name), dupKey,
+      pairKey: f.rootId + '|' + f.path + '|' + baseOf(f.name).toLowerCase(), selected: false, state: '' }, f, m));
+  };
+  const q = fresh.slice();
+  const workers = Array.from({ length: 6 }, async () => {
+    while (q.length && !cancelFlag){ const f = q.shift(); try { await work(f); } catch(e){ console.warn(f.name, e); }
+      done++; if (done % 10 === 0 || done === fresh.length) setProgress('Bilddaten werden gelesen …', done / fresh.length, done + ' von ' + fresh.length); }
+  });
+  await Promise.all(workers);
+  cancelFlag = false;
+  renderGrid(); updateExample();
+  if (ignored) toastHint(ignored + ' andere Dateien (keine Bilder/Videos) wurden übergangen.');
+}
+function toastHint(t){ $('stats').textContent = t; setTimeout(updateStats, 5000); }
+
+async function pickSource(){
+  try {
+    const h = await window.showDirectoryPicker({ id: 'fdl-source', mode: 'read' });
+    await addHandles([h]);
+  } catch(e){
+    if (e.name === 'AbortError') return;
+    info('Ordner wählen', '<p>Der Ordner konnte nicht geöffnet werden.</p><p class="hint">' + esc(e.message) + '</p><p>Tipp: Falls Chrome die ganze Speicherkarte nicht erlaubt, den Ordner <b>DCIM</b> auf der Karte wählen.</p>');
+  }
+}
+
+/* ---------- Raster ---------- */
+const WD = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+const MN = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+let io = null;
+function sortedItems(){ return items.slice().sort((a,b) => dateKey(a.date) - dateKey(b.date) || a.name.localeCompare(b.name) || a.path.localeCompare(b.path)); }
+function renderGrid(){
+  const grid = $('grid'); grid.innerHTML = '';
+  $('drop').style.display = items.length ? 'none' : 'flex';
+  if (io) io.disconnect();
+  io = new IntersectionObserver(ents => ents.forEach(en => { if (en.isIntersecting){ io.unobserve(en.target); queueThumb(en.target._it); } }),
+    { root: $('gridWrap'), rootMargin: '400px' });
+  const pairCount = new Map(); items.forEach(i => pairCount.set(i.pairKey, (pairCount.get(i.pairKey) || 0) + 1));
+  let curKey = null, tiles = null;
+  for (const it of sortedItems()){
+    const d = it.date, key = d.Y + '-' + d.M + '-' + d.D;
+    if (key !== curKey){
+      curKey = key;
+      const sec = document.createElement('div'); sec.className = 'day';
+      const wd = new Date(d.Y, d.M-1, d.D).getDay();
+      sec.innerHTML = `<div class="dayHead"><b>${WD[wd]}, ${d.D}. ${MN[d.M-1]} ${d.Y}</b><span class="hint" data-cnt></span><button class="small" data-day="${key}">Tag auswählen</button></div><div class="tiles"></div>`;
+      grid.appendChild(sec); tiles = sec.querySelector('.tiles');
+    }
+    const t = document.createElement('div'); t.className = 'tile'; t._it = it; it.el = t; it.dayKey = key;
+    const p2 = n => String(n).padStart(2,'0');
+    const pair = pairCount.get(it.pairKey) > 1 ? ' 🔗' : '';
+    t.innerHTML = `<div class="img"><div class="ph">${it.kind === 'video' ? '🎬<br>' : ''}${esc(it.ext.toUpperCase())}</div></div>
+      <span class="badge ${it.kind === 'raw' ? 'raw' : it.kind === 'video' ? 'video' : ''}">${esc(it.ext.toUpperCase())}</span>
+      <span class="check"></span><span class="state"></span>
+      <div class="cap"><div class="n" title="${esc(it.path + '/' + it.name)}">${esc(it.name)}${pair}</div>
+      <div class="t">${p2(d.h)}:${p2(d.m)}:${p2(d.s)} · ${fmtBytes(it.size)}${it.dateSrc !== 'exif' ? ' · <span class="dsrc" title="Kein Aufnahmedatum in der Datei – Dateidatum verwendet">Dateidatum</span>' : ''}</div></div>`;
+    tiles.appendChild(t);
+    paintTile(it);
+    if (it.thumb) t.querySelector('.img').replaceChildren(it.thumb); else io.observe(t);
+  }
+  grid.querySelectorAll('.day').forEach(sec => { sec.querySelector('[data-cnt]').textContent = sec.querySelectorAll('.tile').length + ' Dateien'; });
+  updateStats();
+}
+function paintTile(it){
+  if (!it.el) return;
+  it.el.classList.toggle('sel', it.selected);
+  const st = it.el.querySelector('.state');
+  st.className = 'state ' + (it.state || ''); st.textContent = { kopiert:'kopiert ✓', vorhanden:'schon vorhanden', fehler:'Fehler' }[it.state] || '';
+  if (it.stateMsg) st.title = it.stateMsg;
+  st.style.display = it.state ? '' : 'none';
+}
+const thumbQ = []; let thumbRunning = 0;
+function queueThumb(it){ thumbQ.push(it); pumpThumbs(); }
+function pumpThumbs(){
+  while (thumbRunning < 3 && thumbQ.length){
+    const it = thumbQ.shift(); thumbRunning++;
+    renderPreview(it, 360).then(c => { if (c){ it.thumb = c; if (it.el) it.el.querySelector('.img').replaceChildren(c); } })
+      .catch(e => console.warn('Vorschau', it.name, e))
+      .finally(() => { thumbRunning--; pumpThumbs(); });
+  }
+}
+function updateStats(){
+  const sel = items.filter(i => i.selected);
+  const tot = items.reduce((a,i) => a + i.size, 0), ss = sel.reduce((a,i) => a + i.size, 0);
+  $('stats').textContent = items.length ? `${items.length} Dateien (${fmtBytes(tot)}) · ${sel.length} ausgewählt${sel.length ? ' (' + fmtBytes(ss) + ')' : ''}` : '';
+  updateButtons();
+}
+function updateButtons(){
+  const n = items.length, s = items.filter(i => i.selected).length;
+  $('btnAll').textContent = 'Alle herunterladen' + (n ? ` (${n})` : '');
+  $('btnSel').textContent = 'Ausgewählte herunterladen' + (s ? ` (${s})` : '');
+  $('btnDel').textContent = 'Markierte Dateien löschen' + (s ? ` (${s})` : '');
+  $('btnAll').disabled = busy || !n || !SUPPORTED; $('btnSel').disabled = busy || !s || !SUPPORTED; $('btnDel').disabled = busy || !s || !SUPPORTED;
+  ['btnPickSrc','btnClear','btnSelAll','btnSelNone','btnTarget'].forEach(id => $(id).disabled = busy || (!SUPPORTED && id !== 'btnSelAll'));
+}
+function setSel(it, v){
+  const group = S.pairSelect ? items.filter(i => i.pairKey === it.pairKey) : [it];
+  group.forEach(g => { g.selected = v; paintTile(g); });
+}
+function onTileClick(e){
+  const t = e.target.closest('.tile'); if (!t || busy) return;
+  const it = t._it, order = sortedItems();
+  if (e.shiftKey && lastClicked){
+    const a = order.indexOf(lastClicked), b = order.indexOf(it);
+    if (a >= 0 && b >= 0){ const [x, y] = a < b ? [a, b] : [b, a]; for (let i = x; i <= y; i++) setSel(order[i], true); }
+  } else setSel(it, !it.selected);
+  lastClicked = it; updateStats();
+}
+
+/* ---------- Großansicht ---------- */
+let lbIt = null;
+async function openLightbox(it){
+  lbIt = it; $('lightbox').style.display = 'flex';
+  $('lbImg').innerHTML = '<div class="hint" style="color:#ccc">Lade …</div>';
+  const d = it.date, p2 = n => String(n).padStart(2,'0');
+  $('lbCap').textContent = `${it.path}/${it.name} · ${d.D}.${d.M}.${d.Y} ${p2(d.h)}:${p2(d.m)}:${p2(d.s)}${it.model ? ' · ' + it.model : ''} · ${fmtBytes(it.size)} · ← → blättern, Leertaste auswählen`;
+  const c = await renderPreview(it, Math.max(screen.width, screen.height) * (window.devicePixelRatio > 1 ? 1.5 : 1)).catch(() => null);
+  if (lbIt !== it) return;
+  $('lbImg').replaceChildren(c || Object.assign(document.createElement('div'), { textContent: 'Keine Vorschau verfügbar', style: 'color:#ccc' }));
+}
+function closeLightbox(){ $('lightbox').style.display = 'none'; lbIt = null; $('lbImg').innerHTML = ''; }
+
+/* ---------- Fortschritt ---------- */
+function showProgress(on, title){ $('progress').style.display = on ? 'block' : 'none'; if (on){ $('progTitle').textContent = title || ''; $('progBar').style.width = '0'; $('progText').textContent = ''; } }
+function setProgress(title, frac, text){
+  if (title) $('progTitle').textContent = title;
+  if (frac != null) $('progBar').style.width = Math.round(frac * 100) + '%';
+  if (text != null) $('progText').textContent = text;
+}
+
+/* ---------- Herunterladen ---------- */
+async function download(onlySelected){
+  if (busy) return;
+  readUI();
+  let list = onlySelected ? items.filter(i => i.selected) : items.slice();
+  if (!list.length) return;
+  if (!targetHandle){ await pickTarget(); if (!targetHandle) return; }
+  if (!await ensurePerm(targetHandle, 'readwrite')){ info('Zielordner', '<p>Ohne Schreibzugriff auf den Zielordner kann nichts kopiert werden.</p>'); return; }
+
+  busy = true; cancelFlag = false; updateButtons();
+  showProgress(true, 'Kopiere …');
+  const units = planNames(list, S);
+  const total = list.reduce((a,i) => a + i.size, 0);
+  let doneBytes = 0, nCopied = 0, nSame = 0, errors = [];
+  const t0 = performance.now();
+  const dirCache = new Map(), reserved = new Set();
+  const getDir = async segs => {
+    let d = targetHandle, path = '';
+    for (const s of segs){ path += '/' + s.toLowerCase(); if (!dirCache.has(path)) dirCache.set(path, await d.getDirectoryHandle(s, { create: true })); d = dirCache.get(path); }
+    return d;
+  };
+  try {
+    let fileNo = 0;
+    for (const u of units){
+      if (cancelFlag) break;
+      let dir;
+      try { dir = await getDir(u.folder); }
+      catch(e){ u.members.forEach(m => { m.state = 'fehler'; m.stateMsg = e.message; paintTile(m); errors.push(m.name + ': ' + e.message); }); continue; }
+      const fk = u.folder.join('/').toLowerCase() + '/';
+      // Freien Namen für die ganze Einheit finden (RAW+JPG bleiben zusammen)
+      let base = u.base, k = 2, plan;
+      for (;;){
+        plan = [];
+        let clash = false;
+        for (const m of u.members){
+          const name = base + '.' + m.targetExt, key = fk + name.toLowerCase();
+          if (reserved.has(key)){ clash = true; break; }
+          const ex = await existsInfo(dir, name);
+          if (ex && ex.size !== m.size){ clash = true; break; }
+          plan.push({ m, name, same: !!ex });
+        }
+        if (!clash) break;
+        base = u.base + '_' + k++;
+        if (k > 999) throw new Error('Kein freier Dateiname für ' + u.base);
+      }
+      for (const { m, name, same } of plan){
+        reserved.add(fk + name.toLowerCase());
+        fileNo++;
+        setProgress('Kopiere …', doneBytes / total, `${fileNo} von ${list.length} · ${m.name} → ${[...u.folder, name].join('/')}`);
+        if (cancelFlag) break;
+        try {
+          if (same){ m.state = 'vorhanden'; m.stateMsg = 'Gleichnamige Datei gleicher Größe liegt schon im Ziel'; nSame++; }
+          else { await copyOne(m.file, dir, name, S.verify); m.state = 'kopiert'; m.stateMsg = [...u.folder, name].join('/'); nCopied++; }
+        } catch(e){ m.state = 'fehler'; m.stateMsg = e.message; errors.push(m.name + ': ' + e.message); }
+        doneBytes += m.size; paintTile(m);
+        const sec = (performance.now() - t0) / 1000, speed = doneBytes / Math.max(sec, .1);
+        setProgress(null, doneBytes / total, `${fileNo} von ${list.length} · ${fmtBytes(speed)}/s · noch ca. ${Math.max(0, Math.round((total - doneBytes) / speed))} s`);
+      }
+    }
+  } catch(e){ errors.push(e.message); }
+  const canceled = cancelFlag;
+  busy = false; cancelFlag = false; showProgress(false); updateStats();
+
+  const ok = list.filter(i => i.state === 'kopiert' || i.state === 'vorhanden');
+  let html = `<p><b>${nCopied}</b> Dateien kopiert${nSame ? `, <b>${nSame}</b> waren schon im Zielordner` : ''}${errors.length ? `, <b style="color:var(--err)">${errors.length} Fehler</b>` : ''}${canceled ? ' – <b>abgebrochen</b>' : ''}.</p>`;
+  if (errors.length) html += '<ul class="hint">' + errors.slice(0, 8).map(x => '<li>' + esc(x) + '</li>').join('') + (errors.length > 8 ? '<li>…</li>' : '') + '</ul>';
+  if (!ok.length){ await info('Herunterladen', html); return; }
+  html += `<p>Sollen diese <b>${ok.length}</b> Dateien (${fmtBytes(ok.reduce((a,i) => a + i.size, 0))}), die jetzt sicher im Zielordner liegen, auf der <b>Speicherkarte bzw. im Quellordner gelöscht</b> werden?</p>
+    <p class="hint">Gelöscht werden nur Dateien, deren Kopie geprüft im Zielordner liegt. Das Löschen ist endgültig (kein Papierkorb).</p>`;
+  const r = await dialog('Herunterladen fertig', html, [{ label:'Behalten', value:false }, { label:'Auf der Karte löschen', value:true, cls:'danger' }]);
+  if (r.value) await deleteItems(ok);
+}
+
+/* ---------- Löschen ---------- */
+async function deleteItems(list){
+  busy = true; updateButtons(); showProgress(true, 'Lösche …');
+  const perm = new Map(); let n = 0; const errors = [];
+  for (const it of list){
+    try {
+      if (!perm.has(it.rootId)){ perm.set(it.rootId, await ensurePerm(roots.get(it.rootId)?.handle, 'readwrite')); }
+      if (!perm.get(it.rootId)) throw new Error('kein Schreibzugriff auf die Quelle');
+      if (it.parent) await it.parent.removeEntry(it.name);
+      else if (it.handle.remove) await it.handle.remove();
+      else throw new Error('Löschen wird von diesem Browser nicht unterstützt');
+      it.deleted = true; n++;
+    } catch(e){ errors.push(it.name + ': ' + (e.name === 'NotAllowedError' ? 'kein Zugriff' : e.message)); }
+    setProgress(null, (n + errors.length) / list.length, `${n + errors.length} von ${list.length}`);
+  }
+  items = items.filter(i => !i.deleted);
+  busy = false; showProgress(false); renderGrid();
+  if (errors.length) info('Löschen', `<p>${n} Dateien gelöscht, <b style="color:var(--err)">${errors.length} nicht</b>:</p><ul class="hint">` + errors.slice(0, 8).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><p class="hint">Ist die Karte schreibgeschützt (Schieber an der SD-Karte)?</p>');
+}
+async function deleteSelected(){
+  const list = items.filter(i => i.selected); if (!list.length || busy) return;
+  const r = await dialog('Dateien löschen?', `<p><b>${list.length}</b> markierte Dateien (${fmtBytes(list.reduce((a,i) => a + i.size, 0))}) endgültig von der Karte bzw. aus dem Quellordner löschen?</p>` +
+    (list.some(i => !i.state) ? '<p style="color:var(--err)"><b>Achtung:</b> ' + list.filter(i => !i.state).length + ' davon wurden in dieser Sitzung noch nicht heruntergeladen.</p>' : '') +
+    '<p class="hint">Das Löschen kann nicht rückgängig gemacht werden.</p>',
+    [{ label:'Abbrechen', value:false }, { label:'Endgültig löschen', value:true, cls:'danger' }]);
+  if (r.value) await deleteItems(list);
+}
+
+/* ---------- Hilfe ---------- */
+function showHelp(){
+  dialog('Hilfe – FotoDownload ' + VERSION, `
+  <h4>So geht's</h4>
+  <ol>
+   <li>Links den <b>Zielordner</b> wählen (z. B. „Bilder/Fotos“) und Unterordner sowie Dateinamen einstellen. Das Beispiel darunter zeigt das Ergebnis.</li>
+   <li>Speicherkarte einstecken und die Karte, den Ordner <b>DCIM</b> oder einzelne Bilder <b>in den rechten Bereich ziehen</b> – oder „Ordner / Karte wählen …“.</li>
+   <li>Bilder anklicken, um sie auszuwählen (Shift-Klick = Bereich, „Tag auswählen“, „Alle auswählen“). Doppelklick zeigt ein Bild groß.</li>
+   <li>„Alle herunterladen“ oder „Ausgewählte herunterladen“. Danach fragt die App, ob die kopierten Dateien auf der Karte gelöscht werden sollen.</li>
+  </ol>
+  <h4>Platzhalter für Namen und Ordner</h4>
+  <ul>
+   <li><b>{Datum}</b>, <b>{Zeit}</b> – Aufnahmedatum/-zeit (Format links wählbar); einzeln <b>{Jahr} {Monat} {Tag} {Std} {Min} {Sek} {Ms}</b></li>
+   <li><b>{Original}</b> – ursprünglicher Dateiname ohne Endung (z. B. P1010001)</li>
+   <li><b>{Kamera}</b> – Kameramodell · <b>{Zähler}</b> – laufende Nummer in Aufnahme-Reihenfolge · <b>{Text}</b> – Freitext</li>
+   <li>Alles andere im Feld wird wörtlich übernommen. „/“ im Unterordner-Muster legt weitere Ebenen an.</li>
+  </ul>
+  <h4>Gut zu wissen</h4>
+  <ul>
+   <li>Das Aufnahmedatum kommt aus den EXIF-Daten der Datei. Fehlt es (z. B. bei Videos), wird das Dateidatum verwendet – die Kachel zeigt dann „Dateidatum“.</li>
+   <li>RAW und JPG mit gleichem Namen (🔗) erhalten denselben neuen Namen. Gibt es den Namen im Ziel schon mit anderem Inhalt, wird „_2“, „_3“ … angehängt. Liegt dieselbe Datei (gleicher Name, gleiche Größe) schon im Ziel, wird sie übersprungen.</li>
+   <li>Mit „Kopien genau prüfen“ wird jede Kopie nach dem Schreiben zurückgelesen und per Prüfsumme verglichen. Nur geprüfte Kopien werden zum Löschen angeboten.</li>
+   <li>Die kopierten Dateien bekommen im Finder das heutige Änderungsdatum; das Aufnahmedatum in der Datei bleibt unverändert.</li>
+   <li>Vorschauen: JPG/PNG direkt, RAW über das eingebettete Vorschaubild. HEIC und Videos werden ohne Bild angezeigt, aber normal kopiert.</li>
+   <li>Löschen auf der Karte ist endgültig. Bei schreibgeschützter Karte (Schieber) klappt es nicht.</li>
+  </ul>
+  <h4>Installation</h4>
+  <ul>
+   <li><b>Mac/PC:</b> In <b>Google Chrome</b> oder <b>Microsoft Edge</b> öffnen → Menü ⋮ → „Streamen, speichern und teilen“ → „Seite als App installieren“ (bzw. Symbol rechts in der Adresszeile). Safari kann nicht in Ordner schreiben.</li>
+   <li><b>iPad/iPhone:</b> wird nicht unterstützt – Safari erlaubt Web-Apps weder das Schreiben in gewählte Ordner noch das Löschen auf der Karte.</li>
+   <li>Neue Versionen lädt die App beim Start mit Internet selbst; dann oben die grüne Leiste antippen.</li>
+  </ul>
+  <h4>Datenschutz</h4>
+  <p>Alle Bilder und Einstellungen bleiben auf diesem Gerät. Die App schickt nichts ins Internet. Die Seite wird bei GitHub gehostet; beim Aufruf verarbeitet GitHub technische Daten (z. B. IP-Adresse).</p>
+  <h4>Haftungsausschluss</h4>
+  <p>Die Nutzung erfolgt auf eigene Gefahr. Bitte wichtige Fotos zusätzlich sichern, bevor sie auf der Karte gelöscht werden. Für Datenverlust wird keine Haftung übernommen.</p>
+  <h4>Über diese App</h4>
+  <p>Private, kostenlose App ohne Werbung. Kontakt und Rückmeldungen: github.com/app-laden</p>
+  <p class="hint">Version ${VERSION}</p>`, [{ label:'Schließen', value:true, cls:'primary' }], true);
+}
+
+/* ---------- Ereignisse ---------- */
+function bind(){
+  $('verLabel').textContent = 'v' + VERSION;
+  if (!SUPPORTED) $('noSupport').style.display = 'block';
+  const tok = $('tokens'); let lastPat = $('namePattern');
+  document.querySelectorAll('[data-pattern]').forEach(el => el.addEventListener('focus', () => lastPat = el));
+  TOKEN_LIST.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
+    b.onmousedown = e => e.preventDefault();
+    b.onclick = () => { const el = lastPat, s = el.selectionStart ?? el.value.length, e2 = el.selectionEnd ?? s, ins = '{' + t + '}';
+      el.value = el.value.slice(0, s) + ins + el.value.slice(e2); el.focus(); el.setSelectionRange(s + ins.length, s + ins.length);
+      if (el.id === 'folderPattern') $('folderPreset').value = '*'; settingsChanged(); };
+    tok.appendChild(b); });
+  ['namePattern','folderPattern','freeText','counterStart','counterDigits'].forEach(id => $(id).addEventListener('input', () => { if (id === 'folderPattern') writePreset(); settingsChanged(); }));
+  ['dateFmt','timeFmt','optPair','optPairSel','optLower','optVerify'].forEach(id => $(id).addEventListener('change', settingsChanged));
+  function writePreset(){ const pre = [...$('folderPreset').options].find(o => o.value === $('folderPattern').value); $('folderPreset').value = pre ? pre.value : '*'; }
+  $('folderPreset').onchange = () => { const v = $('folderPreset').value; if (v !== '*'){ $('folderPattern').value = v; } else $('folderPattern').focus(); settingsChanged(); };
+
+  $('profileSel').onchange = () => { const n = $('profileSel').value; if (n) loadProfile(n); else LS.set('fdl-lastProfile', ''); };
+  $('btnProfSave').onclick = async () => { const n = $('profileSel').value; if (n){ await saveProfile(n); toastHint('Einstellungen „' + n + '“ gespeichert.'); } else $('btnProfNew').click(); };
+  $('btnProfNew').onclick = async () => {
+    const r = await dialog('Einstellungen speichern', '<p>Name für diese Einstellungen (z. B. „Olympus Urlaub“):</p><input type="text" id="profName">', [{ label:'Abbrechen', value:false }, { label:'Speichern', value:true, cls:'primary' }]);
+    const n = (r.input || '').trim(); if (r.value && n){ if (profiles()[n]){ const o = await dialog('Überschreiben?', `<p>„${esc(n)}“ gibt es schon. Überschreiben?</p>`, [{ label:'Nein', value:false }, { label:'Überschreiben', value:true, cls:'primary' }]); if (!o.value) return; } await saveProfile(n); }
+  };
+  $('btnProfDel').onclick = async () => { const n = $('profileSel').value; if (!n) return;
+    const r = await dialog('Löschen?', `<p>Gespeicherte Einstellungen „${esc(n)}“ löschen?</p>`, [{ label:'Abbrechen', value:false }, { label:'Löschen', value:true, cls:'danger' }]);
+    if (r.value){ const P = profiles(); delete P[n]; LS.set('fdl-profiles', P); await idbSet('target:' + n, null); LS.set('fdl-lastProfile', ''); fillProfiles(''); } };
+
+  $('btnTarget').onclick = pickTarget;
+  $('btnPickSrc').onclick = pickSource;
+  $('btnAll').onclick = () => download(false);
+  $('btnSel').onclick = () => download(true);
+  $('btnDel').onclick = deleteSelected;
+  $('btnCancel').onclick = () => { cancelFlag = true; $('progTitle').textContent = 'Wird abgebrochen …'; };
+  $('btnSelAll').onclick = () => { items.forEach(i => { i.selected = true; paintTile(i); }); updateStats(); };
+  $('btnSelNone').onclick = () => { items.forEach(i => { i.selected = false; paintTile(i); }); updateStats(); };
+  $('btnClear').onclick = () => { if (busy) return; items = []; roots.clear(); lastClicked = null; renderGrid(); };
+  $('btnHelp').onclick = showHelp;
+  $('tileSize').oninput = () => document.documentElement.style.setProperty('--tile', $('tileSize').value + 'px');
+
+  const grid = $('grid');
+  grid.addEventListener('click', e => {
+    const dayBtn = e.target.closest('[data-day]');
+    if (dayBtn){ const k = dayBtn.dataset.day, dayItems = items.filter(i => i.dayKey === k), all = dayItems.every(i => i.selected);
+      dayItems.forEach(i => { i.selected = !all; paintTile(i); }); updateStats(); return; }
+    onTileClick(e);
+  });
+  grid.addEventListener('dblclick', e => { const t = e.target.closest('.tile'); if (t) openLightbox(t._it); });
+  $('lbClose').onclick = closeLightbox;
+  $('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox' || e.target.id === 'lbImg') closeLightbox(); });
+  document.addEventListener('keydown', e => {
+    if ($('modalBack').style.display === 'flex'){ if (e.key === 'Escape') $('modalBtns').firstChild?.click(); if (e.key === 'Enter') $('modalBtns').lastChild?.click(); return; }
+    if (lbIt){
+      const order = sortedItems(), i = order.indexOf(lbIt);
+      if (e.key === 'Escape') closeLightbox();
+      else if (e.key === 'ArrowRight' && i < order.length - 1) openLightbox(order[i+1]);
+      else if (e.key === 'ArrowLeft' && i > 0) openLightbox(order[i-1]);
+      else if (e.key === ' '){ e.preventDefault(); setSel(lbIt, !lbIt.selected); updateStats(); $('lbCap').style.color = lbIt.selected ? '#8fd3ff' : ''; }
+      return;
+    }
+    if (e.target.matches('input,select,textarea')) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a'){ e.preventDefault(); $('btnSelAll').click(); }
+    if (e.key === 'Escape') $('btnSelNone').click();
+  });
+
+  // Ziehen und Ablegen
+  const right = $('right'); let depth = 0;
+  right.addEventListener('dragenter', e => { e.preventDefault(); depth++; right.classList.add('dragging'); });
+  right.addEventListener('dragleave', () => { if (--depth <= 0){ depth = 0; right.classList.remove('dragging'); } });
+  right.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  right.addEventListener('drop', async e => {
+    e.preventDefault(); depth = 0; right.classList.remove('dragging');
+    if (!SUPPORTED){ info('Nicht unterstützt', '<p>Bitte Google Chrome oder Microsoft Edge verwenden.</p>'); return; }
+    const its = [...e.dataTransfer.items].filter(i => i.kind === 'file');
+    const ps = its.map(i => i.getAsFileSystemHandle ? i.getAsFileSystemHandle() : Promise.resolve(null));
+    const hs = (await Promise.all(ps)).filter(Boolean);
+    if (!hs.length){ info('Ziehen', '<p>Die Dateien konnten nicht übernommen werden. Bitte „Ordner / Karte wählen …“ benutzen.</p>'); return; }
+    addHandles(hs);
+  });
+  window.addEventListener('beforeunload', e => { if (busy){ e.preventDefault(); e.returnValue = ''; } });
+}
+
+async function init(){
+  bind();
+  S = Object.assign({}, DEFAULTS, LS.get('fdl-settings', {}));
+  writeUI();
+  fillProfiles(LS.get('fdl-lastProfile', ''));
+  targetHandle = SUPPORTED ? await idbGet('target') : null;
+  await showTarget();
+  renderGrid();
+}
+init();
+
+/* ---------- Offline + Updates ---------- */
+if ('serviceWorker' in navigator && location.protocol !== 'file:'){
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    const show = () => { const b = $('updateBar'); b.style.display = 'block';
+      b.onclick = () => { if (busy){ info('Bitte warten', '<p>Erst nach dem Kopieren/Löschen aktualisieren.</p>'); return; } if (reg.waiting) reg.waiting.postMessage('skipWaiting'); }; };
+    if (reg.waiting && navigator.serviceWorker.controller) show();
+    reg.addEventListener('updatefound', () => { const nw = reg.installing; if (nw) nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) show(); }); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  let refreshing = false; const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (refreshing || !hadController) return; refreshing = true; location.reload(); });
+}
+
+// für Tests
+window.FDL = { readMeta, getPreviews, renderPreview, planNames, copyOne, existsInfo, parseExifDate, cleanSegment, tokenValues, applyPattern, buildFolder,
+  addFound, addHandles, download, deleteItems, get items(){ return items; }, set target(h){ targetHandle = h; }, setS(o){ Object.assign(S, o); writeUI(); }, roots };
+</script>
+</body>
+</html>
