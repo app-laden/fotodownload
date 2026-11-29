@@ -1,5 +1,5 @@
 // FotoDownload – Service Worker (offline + Update-Erkennung)
-const VERSION = '0.9.0';
+const VERSION = '0.9.1';
 const PREFIX = 'fdl-cache-';
 const CACHE = PREFIX + VERSION;
 const FILES = ['./', 'index.html', 'manifest.json', 'icon.svg'];
