@@ -146,6 +146,11 @@ input.switch:checked::after{transform:translateX(16px)}
 .cnt:empty{display:none}
 button:not(.primary) .cnt{background:var(--field);color:var(--text)}
 button.danger .cnt{background:var(--errSoft);color:var(--err)}
+#btnCancel{display:none;background:var(--err);border-color:transparent;color:#fff;font-weight:650}
+#btnCancel:hover:not(:disabled){filter:brightness(1.08)}
+#btnCancel .key{font-size:11px;font-weight:600;opacity:.75;border:1px solid rgba(255,255,255,.5);border-radius:5px;padding:0 5px;margin-left:4px}
+#sideBottom.running #btnCancel{display:inline-flex}
+#sideBottom.running #btnAll,#sideBottom.running .two{display:none}
 #progress{display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 #progTitle{font-weight:600;font-size:13px}
 #progress .bar{height:6px;background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0 6px}
@@ -312,10 +317,11 @@ input[type=range]{accent-color:var(--accent);width:110px}
 
     <div id="sideBottom">
       <div id="progress">
-        <div class="row"><span id="progTitle" class="grow"></span><button id="btnCancel" class="small ghost">Abbrechen</button></div>
+        <div id="progTitle"></div>
         <div class="bar"><div id="progBar"></div></div>
         <div id="progText"></div>
       </div>
+      <button id="btnCancel" class="cancel big"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>Abbrechen<span class="key">Esc</span></button>
       <button id="btnAll" class="primary big"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg><span class="lbl2">Alle herunterladen</span><span class="cnt"></span></button>
       <div class="two">
         <button id="btnSel"><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/></svg>Ausgewählte<span class="cnt"></span></button>
@@ -360,7 +366,7 @@ input[type=range]{accent-color:var(--accent);width:110px}
 
 <script>
 'use strict';
-const VERSION = '0.9.4';
+const VERSION = '0.9.5';
 
 /* =====================================================================
    KERN: Dateien lesen, EXIF, Vorschaubilder, Namen (ohne Oberfläche)
@@ -736,19 +742,39 @@ async function existsInfo(dir, name){
   try { const fh = await dir.getFileHandle(name); const f = await fh.getFile(); return { size: f.size }; }
   catch(e){ if (e.name === 'NotFoundError') return null; if (e.name === 'TypeMismatchError') return { size: -1 }; throw e; }
 }
-async function copyOne(file, dir, name, verify){
+const COPY_CHUNK = 8 << 20;
+function cancelError(){ const e = new Error('abgebrochen'); e.name = 'Cancel'; return e; }
+/** Kopiert in Stücken (8 MB), damit auch große Videos sofort abgebrochen werden können. ctl: { cancel(), progress(bytes) } */
+async function copyOne(file, dir, name, verify, ctl = {}){
+  const cancelled = () => ctl.cancel && ctl.cancel();
+  const prog = b => ctl.progress && ctl.progress(b);
+  if (cancelled()) throw cancelError();
   const fh = await dir.getFileHandle(name, { create: true });
   const w = await fh.createWritable();
   try {
     if (verify && file.size <= 600e6){
-      const buf = await file.arrayBuffer();
-      if (buf.byteLength !== file.size) throw new Error('Datei konnte nicht vollständig gelesen werden');
+      const buf = new Uint8Array(file.size);
+      for (let off = 0; off < file.size; off += COPY_CHUNK){
+        if (cancelled()) throw cancelError();
+        buf.set(new Uint8Array(await file.slice(off, off + COPY_CHUNK).arrayBuffer()), off);
+        prog(off / 2);
+      }
       const h1 = await sha256(buf);
-      await w.write(buf); await w.close();
+      for (let off = 0; off < buf.length; off += COPY_CHUNK){
+        if (cancelled()) throw cancelError();
+        await w.write(buf.subarray(off, Math.min(off + COPY_CHUNK, buf.length)));
+        prog(file.size / 2 + off / 2);
+      }
+      await w.close();
       const back = await (await fh.getFile()).arrayBuffer();
-      if (back.byteLength !== buf.byteLength || await sha256(back) !== h1) throw new Error('Prüfsumme der Kopie stimmt nicht');
+      if (back.byteLength !== buf.length || await sha256(back) !== h1) throw new Error('Prüfsumme der Kopie stimmt nicht');
     } else {
-      await w.write(file); await w.close();
+      for (let off = 0; off < file.size; off += COPY_CHUNK){
+        if (cancelled()) throw cancelError();
+        await w.write(await file.slice(off, off + COPY_CHUNK).arrayBuffer());
+        prog(off);
+      }
+      await w.close();
       const f2 = await fh.getFile();
       if (f2.size !== file.size) throw new Error('Größe der Kopie stimmt nicht');
     }
@@ -874,6 +900,7 @@ async function ensurePerm(h, mode){
 const SKIP_DIRS = new Set(['system volume information','.trashes','.spotlight-v100','.fseventsd','$recycle.bin']);
 async function walk(dir, path, rootId, out, stat){
   for await (const [name, h] of dir.entries()){
+    if (cancelFlag) return;
     if (name.startsWith('.')) continue;
     if (h.kind === 'directory'){ if (!SKIP_DIRS.has(name.toLowerCase())) await walk(h, path ? path + '/' + name : name, rootId, out, stat); }
     else out.push({ handle: h, parent: dir, path, rootId, name });
@@ -882,7 +909,7 @@ async function walk(dir, path, rootId, out, stat){
 }
 async function addHandles(handles){
   if (busy) return;
-  busy = true; updateButtons();
+  busy = true; cancelFlag = false; updateButtons();
   const found = [], stat = { n: 0 };
   try {
     showProgress(true, 'Dateien werden gesucht …');
@@ -893,6 +920,7 @@ async function addHandles(handles){
       if (h.kind === 'directory') await walk(h, h.name, rootId, found, stat);
       else if (!h.name.startsWith('.')) found.push({ handle: h, parent: null, path: '', rootId, name: h.name });
     }
+    if (cancelFlag){ cancelFlag = false; toastHint('Einlesen abgebrochen.'); return; }
     await addFound(found);
   } catch(e){
     info('Fehler beim Lesen', '<p>' + esc(e.message) + '</p>');
@@ -922,9 +950,11 @@ async function addFound(found){
       done++; if (done % 10 === 0 || done === fresh.length) setProgress('Bilddaten werden gelesen …', done / fresh.length, done + ' von ' + fresh.length); }
   });
   await Promise.all(workers);
+  const stopped = cancelFlag && done < fresh.length;
   cancelFlag = false;
   renderGrid(); updateExample();
-  if (ignored) toastHint(ignored + ' andere Dateien (keine Bilder/Videos) wurden übergangen.');
+  if (stopped) toastHint('Einlesen abgebrochen – ' + items.length + ' Dateien geladen.');
+  else if (ignored) toastHint(ignored + ' andere Dateien (keine Bilder/Videos) wurden übergangen.');
 }
 function toastHint(t){ $('stats').textContent = t; setTimeout(updateStats, 5000); }
 
@@ -1038,7 +1068,17 @@ async function openLightbox(it){
 function closeLightbox(){ $('lightbox').style.display = 'none'; lbIt = null; $('lbImg').innerHTML = ''; }
 
 /* ---------- Fortschritt ---------- */
-function showProgress(on, title){ $('progress').style.display = on ? 'block' : 'none'; if (on){ $('progTitle').textContent = title || ''; $('progBar').style.width = '0'; $('progText').textContent = ''; } }
+function cancelRun(){
+  if (!busy || cancelFlag) return;
+  cancelFlag = true;
+  const c = $('btnCancel'); c.disabled = true; c.lastChild.previousSibling.textContent = 'Wird abgebrochen …';
+  $('progTitle').textContent = 'Wird abgebrochen …';
+}
+function showProgress(on, title){
+  $('progress').style.display = on ? 'block' : 'none';
+  $('sideBottom').classList.toggle('running', on);
+  const c = $('btnCancel'); c.disabled = false; c.lastChild.previousSibling.textContent = 'Abbrechen';
+  if (on){ $('progTitle').textContent = title || ''; $('progBar').style.width = '0'; $('progText').textContent = ''; } }
 function setProgress(title, frac, text){
   if (title) $('progTitle').textContent = title;
   if (frac != null) $('progBar').style.width = Math.round(frac * 100) + '%';
@@ -1097,8 +1137,15 @@ async function download(onlySelected){
         if (cancelFlag) break;
         try {
           if (same){ m.state = 'vorhanden'; m.stateMsg = 'Gleichnamige Datei gleicher Größe liegt schon im Ziel'; nSame++; }
-          else { await copyOne(m.file, dir, name, S.verify); m.state = 'kopiert'; m.stateMsg = [...u.folder, name].join('/'); nCopied++; }
-        } catch(e){ m.state = 'fehler'; m.stateMsg = e.message; errors.push(m.name + ': ' + e.message); }
+          else {
+            await copyOne(m.file, dir, name, S.verify, { cancel: () => cancelFlag,
+              progress: b => setProgress(null, (doneBytes + b) / total, null) });
+            m.state = 'kopiert'; m.stateMsg = [...u.folder, name].join('/'); nCopied++;
+          }
+        } catch(e){
+          if (e.name === 'Cancel'){ m.state = ''; paintTile(m); break; }
+          m.state = 'fehler'; m.stateMsg = e.message; errors.push(m.name + ': ' + e.message);
+        }
         doneBytes += m.size; paintTile(m);
         const sec = (performance.now() - t0) / 1000, speed = doneBytes / Math.max(sec, .1);
         setProgress(null, doneBytes / total, `${fileNo} von ${list.length} · ${fmtBytes(speed)}/s · noch ca. ${Math.max(0, Math.round((total - doneBytes) / speed))} s`);
@@ -1120,9 +1167,10 @@ async function download(onlySelected){
 
 /* ---------- Löschen ---------- */
 async function deleteItems(list){
-  busy = true; updateButtons(); showProgress(true, 'Lösche …');
+  busy = true; cancelFlag = false; updateButtons(); showProgress(true, 'Lösche …');
   const perm = new Map(); let n = 0; const errors = [];
   for (const it of list){
+    if (cancelFlag) break;
     try {
       if (!perm.has(it.rootId)){ perm.set(it.rootId, await ensurePerm(roots.get(it.rootId)?.handle, 'readwrite')); }
       if (!perm.get(it.rootId)) throw new Error('kein Schreibzugriff auf die Quelle');
@@ -1134,7 +1182,9 @@ async function deleteItems(list){
     setProgress(null, (n + errors.length) / list.length, `${n + errors.length} von ${list.length}`);
   }
   items = items.filter(i => !i.deleted);
+  const stoppedDel = cancelFlag; cancelFlag = false;
   busy = false; showProgress(false); renderGrid();
+  if (stoppedDel && !errors.length) info('Löschen abgebrochen', `<p>${n} von ${list.length} Dateien wurden gelöscht, die übrigen bleiben auf der Karte.</p>`);
   if (errors.length) info('Löschen', `<p>${n} Dateien gelöscht, <b style="color:var(--err)">${errors.length} nicht</b>:</p><ul class="hint">` + errors.slice(0, 8).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><p class="hint">Ist die Karte schreibgeschützt (Schieber an der SD-Karte)?</p>');
 }
 async function deleteSelected(){
@@ -1231,7 +1281,7 @@ function bind(){
   $('btnAll').onclick = () => download(false);
   $('btnSel').onclick = () => download(true);
   $('btnDel').onclick = deleteSelected;
-  $('btnCancel').onclick = () => { cancelFlag = true; $('progTitle').textContent = 'Wird abgebrochen …'; };
+  $('btnCancel').onclick = cancelRun;
   $('btnSelAll').onclick = () => { items.forEach(i => { i.selected = true; paintTile(i); }); updateStats(); };
   $('btnSelNone').onclick = () => { items.forEach(i => { i.selected = false; paintTile(i); }); updateStats(); };
   $('btnClear').onclick = () => { if (busy) return; items = []; roots.clear(); lastClicked = null; renderGrid(); };
@@ -1249,6 +1299,7 @@ function bind(){
   $('lbClose').onclick = closeLightbox;
   $('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox' || e.target.id === 'lbImg') closeLightbox(); });
   document.addEventListener('keydown', e => {
+    if (busy && e.key === 'Escape' && $('modalBack').style.display !== 'flex'){ e.preventDefault(); cancelRun(); return; }
     if ($('modalBack').style.display === 'flex'){ if (e.key === 'Escape') $('modalBtns').firstChild?.click(); if (e.key === 'Enter') $('modalBtns').lastChild?.click(); return; }
     if (lbIt){
       const order = sortedItems(), i = order.indexOf(lbIt);
