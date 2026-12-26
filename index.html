@@ -366,7 +366,7 @@ input[type=range]{accent-color:var(--accent);width:110px}
 
 <script>
 'use strict';
-const VERSION = '0.9.5';
+const VERSION = '0.9.6';
 
 /* =====================================================================
    KERN: Dateien lesen, EXIF, Vorschaubilder, Namen (ohne Oberfläche)
@@ -1351,8 +1351,12 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:'){
     reg.addEventListener('updatefound', () => { const nw = reg.installing; if (nw) nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) show(); }); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
   }).catch(() => {});
-  let refreshing = false; const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (refreshing || !hadController) return; refreshing = true; location.reload(); });
+  // Erste Übernahme (allererster Start) nicht neu laden; jede spätere Übernahme (Update) schon – auch in derselben Sitzung
+  let refreshing = false, hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController){ hadController = true; return; }
+    if (refreshing) return; refreshing = true; location.reload();
+  });
 }
 
 // für Tests
