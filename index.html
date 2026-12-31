@@ -366,7 +366,7 @@ input[type=range]{accent-color:var(--accent);width:110px}
 
 <script>
 'use strict';
-const VERSION = '0.9.6';
+const VERSION = '0.9.7';
 
 /* =====================================================================
    KERN: Dateien lesen, EXIF, Vorschaubilder, Namen (ohne Oberfläche)
@@ -1159,6 +1159,7 @@ async function download(onlySelected){
   let html = `<p><b>${nCopied}</b> Dateien kopiert${nSame ? `, <b>${nSame}</b> waren schon im Zielordner` : ''}${errors.length ? `, <b style="color:var(--err)">${errors.length} Fehler</b>` : ''}${canceled ? ' – <b>abgebrochen</b>' : ''}.</p>`;
   if (errors.length) html += '<ul class="hint">' + errors.slice(0, 8).map(x => '<li>' + esc(x) + '</li>').join('') + (errors.length > 8 ? '<li>…</li>' : '') + '</ul>';
   if (!ok.length){ await info('Herunterladen', html); return; }
+  if (!ok.some(i => roots.get(i.rootId)?.handle)){ await info('Herunterladen', html); return; }   // aus omdphoto übergeben: Quelle ist hier nicht löschbar
   html += `<p>Sollen diese <b>${ok.length}</b> Dateien (${fmtBytes(ok.reduce((a,i) => a + i.size, 0))}), die jetzt sicher im Zielordner liegen, auf der <b>Speicherkarte bzw. im Quellordner gelöscht</b> werden?</p>
     <p class="hint">Gelöscht werden nur Dateien, deren Kopie geprüft im Zielordner liegt. Das Löschen ist endgültig (kein Papierkorb).</p>`;
   const r = await dialog('Herunterladen fertig', html, [{ label:'Behalten', value:false }, { label:'Auf der Karte löschen', value:true, cls:'danger' }]);
@@ -1341,6 +1342,22 @@ async function init(){
   renderGrid();
 }
 init();
+
+/* ---------- Übergabe aus omdphoto ----------
+   omdphoto öffnet diese Seite mit ?von=omdphoto und schickt die dort gewählten Bilder. Ohne diese Angabe passiert hier nichts. */
+if (window.opener && new URLSearchParams(location.search).get('von') === 'omdphoto'){
+  window.addEventListener('message', async e => {
+    if (e.origin !== location.origin || e.source !== window.opener || !e.data || e.data.fdl !== 'bilder' || !Array.isArray(e.data.bilder) || busy) return;
+    window.opener.postMessage({ fdl: 'angekommen' }, location.origin);
+    busy = true; cancelFlag = false; updateButtons(); showProgress(true, 'Bilder aus omdphoto …');
+    try {
+      roots.set('omdphoto', { handle: null });
+      await addFound(e.data.bilder.filter(b => b.file instanceof File)
+        .map(b => ({ handle: { getFile: async () => b.file }, parent: null, path: String(b.path || ''), rootId: 'omdphoto', name: b.file.name })));
+    } finally { busy = false; showProgress(false); updateButtons(); }
+  });
+  window.opener.postMessage({ fdl: 'bereit' }, location.origin);
+}
 
 /* ---------- Offline + Updates ---------- */
 if ('serviceWorker' in navigator && location.protocol !== 'file:'){
